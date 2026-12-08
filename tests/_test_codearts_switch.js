@@ -16,8 +16,10 @@ const script = dashboardScript();
 /* ---- 1. 结构 ---- */
 assert.ok(/id="tabCodearts"[^>]*onclick="switchViewRealm\('codearts'\)"/.test(html),
   '网关页缺少 CodeArts 出口卡片');
-assert.ok(/id="accountsRealmCodearts"[^>]*onclick="switchViewRealm\('codearts'\)"/.test(html),
-  '账号页缺少 CodeArts 视图按钮');
+const viewMenuAt = html.indexOf('id="headerViewMenu"');
+const viewMenuEnd = html.indexOf('</div>', viewMenuAt);
+assert.ok(viewMenuAt > 0 && html.slice(viewMenuAt, viewMenuEnd).includes('data-realm="codearts"'),
+  '顶栏视图下拉缺少 CodeArts 选项');
 assert.ok(html.includes('id="codeartsSummary"'), '缺少 CodeArts 统计条');
 assert.ok(html.includes('id="codeartsCards"'), '缺少 CodeArts 统计卡片容器');
 assert.ok(html.includes('id="codeartsAccountsSection"'), '缺少 CodeArts 账号区');
@@ -104,8 +106,8 @@ window.VIEW_REALM = 'intl';
 api.updateUI();
 assert.equal(byId('tabCodearts').style.display, 'none',
   '未配置时 CodeArts 卡片应隐藏');
-assert.equal(byId('accountsRealmCodearts').style.display, 'none',
-  '未配置时 CodeArts 视图按钮应隐藏');
+assert.ok(/const hidden = !options\.includes\(key\);[\s\S]{0,120}item\.hidden = hidden/.test(script),
+  '未配置时视图下拉的 CodeArts 项应按 REALM_OPTIONS 隐藏');
 
 assert.equal(api.realmLabel('codearts'), 'CodeArts', 'CodeArts 出口名称');
 console.log('codearts switch assertions passed');
