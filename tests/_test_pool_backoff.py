@@ -470,7 +470,7 @@ class RetryRoundChargeTests(unittest.TestCase):
         self.assertEqual(account.fails, 1)
         self.assertEqual(account.degrade_count, 1)
 
-    def test_a_gateway_5xx_charges_the_account_once(self):
+    def test_unknown_gateway_5xx_does_not_charge(self):
         account = load_account("u-charge-5xx")
 
         def urlopen(req, timeout=30, proxy=""):
@@ -478,7 +478,7 @@ class RetryRoundChargeTests(unittest.TestCase):
 
         with mock.patch.object(time, "sleep"):
             self._drive(account, urlopen)
-        self.assertEqual(account.fails, 1)
+        self.assertEqual(account.fails, 0)
 
     def test_the_guard_is_per_request_not_per_process(self):
         # A second request is a second chance to be charged: the guard must not

@@ -326,7 +326,7 @@ class Restricted403DispatchTests(unittest.TestCase):
             [http_error(550, b""), FakeResp()])
         self.assertIsNone(raised)
         self.assertEqual(resp[1].uid, "f2")
-        self.assertEqual(flaky.fails, 1)
+        self.assertEqual(flaky.fails, 0, "无业务码 5xx 不记账号失败")
 
 
 class ChannelGuardAttributionTests(unittest.TestCase):

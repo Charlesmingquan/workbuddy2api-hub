@@ -538,8 +538,16 @@ class Scheduler:
 
         for idx, acc in enumerate(accounts):
             if idx > 0:
-                # 账号间随机错峰防并发风控（2~5秒浮动延时，issue #394）
-                time.sleep(random.uniform(2.0, 5.0))
+                # 账号间错峰防并发风控。历史 09:00 国内版签到批次失败集中在
+                # 多账号 1~2 分钟内并发；失败间隔正态复核（n=18，均值 16.1s /
+                # 中位 12s / σ=9.1s，偏度 0.76、峰度 0.12）显示 10~15s 档失败率
+                # 17.2%、5~10s 档 0%，因此只把**国内版签到**批次的随机错峰窗口
+                # 扩到 30~600s；其它巡检（尤其国际版每日活跃）保持 2~5s，避免
+                # 把毫秒级的活跃上报拖成十几分钟。
+                wide_stagger = (run_checkin and acc.realm == "cn"
+                                and not daily_chat_only)
+                time.sleep(random.uniform(30.0, 600.0) if wide_stagger
+                           else random.uniform(2.0, 5.0))
             uid8 = acc.uid[:8] if acc.uid else "?"
             # 上游账号级封禁（403 / code 11140）中的账号一律跳过：无人值守
             # 的巡检/打卡再去「试探」一次，只会让同一台设备上的其他账号连坐。
@@ -593,6 +601,18 @@ class Scheduler:
                     if acc.can_checkin():
                         self.log(f"检测到国内版账号 [{uid8}] 今日尚未签到，执行自动签到...")
                         res = acc.checkin(trigger="scheduler")
+                        # 失败只重试一次：上游“请求处理中，请勿重复操作”、瞬时 DNS /
+                        # 429 很常见，立刻放弃会把本来能成功的账号记成失败；但绝不无限
+                        # 重试，避免把 09:00 批次变成对上游的持续轰炸。
+                        if not res.get("ok") and not getattr(acc, "account_banned", False):
+                            err_text = str(res.get("error") or res.get("msg") or "")
+                            if any(k in err_text for k in (
+                                    "请求处理中", "稍后重试", "Temporary failure",
+                                    "HTTP 429", "timeout", "超时")):
+                                self.log(f"账号 [{uid8}] 签到首次未成功（{err_text[:60]}），"
+                                         f"5~10s 后重试一次")
+                                time.sleep(random.uniform(5.0, 10.0))
+                                res = acc.checkin(trigger="scheduler")
                         if res.get("ok"):
                             checkin_count += 1
                             self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")

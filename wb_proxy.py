@@ -18530,6 +18530,9 @@ def account_inflight_snapshot():
 #: 但把一个客户端请求按住十几秒是不可接受的，所以只睡这个上限；共享计数器仍然
 #: 让并发请求一起变慢（这才是「一次短暂的全局退避」）。
 EGRESS_SLEEP_MAX = 5.0
+# 无业务码 500 的延迟凭证刷新：uid -> 最早可再排队的时刻（epoch 秒）。
+_token_refresh_lock = threading.Lock()
+_token_refresh_pending = {}
 
 # ---------------------------------------------------------------- 429 观测
 # 最近一小时的 429 事件（时间戳, uid 前 8 位）。/health 用它回答「近 10 分钟
@@ -19988,6 +19991,32 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
             egress_wait[key] = wb_egress.note_transient(key)
         return egress_wait[key]
 
+    # 无业务码的上游 500 经常是“这条会话/凭证此刻在上游不可用”，而不是账号真的坏了。
+    # 不把这笔记到账号头上；60 秒后后台刷新一次该账号凭证（手动刷新走的是同一条路径）。
+    # 同一账号 5 分钟内只排一次，避免连续 500 触发刷新风暴。
+    def schedule_500_token_refresh(account):
+        if account is None or not getattr(account, "uid", ""):
+            return
+        with _token_refresh_lock:
+            now = time.time()
+            if _token_refresh_pending.get(account.uid, 0) > now:
+                return
+            _token_refresh_pending[account.uid] = now + 300.0
+
+        def _do_refresh():
+            try:
+                ok = account.refresh()
+                account.save(ACCOUNTS_DIR)
+                log("upstream 500 follow-up: token refreshed for %s (ok=%s)"
+                    % (account.uid[:8], ok), level="INFO")
+            except Exception as exc:
+                log("upstream 500 follow-up: token refresh failed for %s: %s"
+                    % (account.uid[:8], str(exc)[:120]), level="WARN")
+
+        timer = threading.Timer(60.0, _do_refresh)
+        timer.daemon = True
+        timer.start()
+
     max_attempts = (1 if pinned is not None else
                     max(2, total) + 1 + (MAX_PRODUCT_SWITCHES if auto_switch else 0))
     # 官方 VSCode 扩展的 X-Conversation-ID 是 32hex、会话稳定；网关没有会话
@@ -20513,10 +20542,18 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         last_error = exc
                         time.sleep(min(wait, EGRESS_SLEEP_MAX))
                         continue
-                    charge_account(account, "HTTP %d" % exc.code, unknown=False)
-                    log("upstream %s for '%s' (code %s), retrying (fails=%d)"
-                        % (exc.code, model, code if code is not None else "-",
-                           account.fails))
+                    if code is None:
+                        # 上游只给了 HTTP 500、没有业务码：更像这条会话/凭证在上游
+                        # 临时不可用，而不是账号坏了。不记账号失败、不打冷却；
+                        # 换号继续，并在 60 秒后后台刷新该账号凭证。
+                        log("upstream %s for '%s' (code -), not charging account; "
+                            "token refresh scheduled in 60s"
+                            % (exc.code, model), level="WARN")
+                        schedule_500_token_refresh(account)
+                    else:
+                        charge_account(account, "HTTP %d" % exc.code, unknown=False)
+                        log("upstream %s for '%s' (code %s), retrying (fails=%d)"
+                            % (exc.code, model, code, account.fails))
                     if session_key and POOL:
                         POOL.affinity.demote(session_key, account.uid)
                     last_error = exc

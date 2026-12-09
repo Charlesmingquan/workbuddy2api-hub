@@ -399,15 +399,15 @@ class SwitchOnTests(_OpenUpstreamHarness):
             account.chat_base_url() + wb_proxy.CHAT_PATH, account.proxy)
         self.assertEqual(wb_egress.streak(key), 1)
 
-    def test_500_stays_on_the_account(self):
-        # 500 is deliberately left with the account until it gets another look.
+    def test_unknown_500_does_not_stay_on_the_account(self):
+        # 无业务码 500 更像上游会话/凭证临时不可用：不记账号、60s 后刷新凭证。
         account = self.add_account("u-500")
 
         def urlopen(req, timeout=30, proxy=""):
             raise urllib.error.HTTPError(req.full_url, 500, "Server Error", {}, None)
 
         self.run_request(urlopen, egress_backoff=True)
-        self.assertGreater(account.fails, 0)
+        self.assertEqual(account.fails, 0)
 
     def test_a_served_request_clears_the_egress_streak(self):
         account = self.add_account("u-recover")

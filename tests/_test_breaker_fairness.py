@@ -228,11 +228,13 @@ class ChatPathTests(unittest.TestCase):
         self.assertNotIsInstance(ctx.exception, P.LocalNetworkError)
         self.assertGreaterEqual(self.account.fails, 1, "上游侧失败仍然要记账")
 
-    def test_five_hundred_still_charges(self):
+    def test_unknown_gateway_5xx_does_not_charge(self):
+        # 无业务码的 5xx（如这里 502）视为上游/出口瞬时故障，不记账号失败；
+        # 60s 后会后台刷新该账号凭证（见 _test_upstream_500_no_charge.py）。
         with self.assertRaises(Exception) as ctx:
             self._run(urllib.error.HTTPError("https://up", 502, "bad gateway", {}, None))
         self.assertNotIsInstance(ctx.exception, P.LocalNetworkError)
-        self.assertGreaterEqual(self.account.fails, 1)
+        self.assertEqual(self.account.fails, 0)
 
     def test_model_scoped_500_does_not_charge_the_account(self):
         body = io.BytesIO(
