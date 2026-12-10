@@ -3204,7 +3204,8 @@ class Account(object):
             except Exception:
                 detail = str(exc)
             return None, {"message": "HTTP %d: %s" % (exc.code, detail[:120]),
-                          "retryable": exc.code >= 500 or exc.code in (408, 429),
+                          "retryable": (exc.code >= 500 or exc.code in (408, 429)
+                                        or _daily_chat_model_fallback_allowed(exc.code, detail)),
                           "limit": _active_conversation_limit(exc.code, detail)}
         except Exception as exc:
             return None, {"message": str(exc), "retryable": True, "limit": False}
@@ -3216,11 +3217,11 @@ class Account(object):
             code = payload.get("code")
             msg = str(payload.get("msg") or "")
             text = ("%s %s" % (code, msg)).lower()
-            retryable = code in (14018, 6004, 6005) or any(
+            retryable = code in (14018, 6004, 6005, 11102) or any(
                 token in text for token in (
                     "credit", "quota", "limit", "model not found",
-                    "no such model", "invalid model", "额度", "积分",
-                    "限流", "不存在"))
+                    "no such model", "invalid model", "service info not found",
+                    "额度", "积分", "限流", "不存在"))
             return None, {"message": "code=%s msg=%s" % (payload.get("code"),
                                                          payload.get("msg")),
                           "retryable": retryable, "limit": False}
