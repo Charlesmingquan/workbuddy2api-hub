@@ -23,6 +23,13 @@ assert.ok(/id="nextGatewayRealmRaccoon"[^>]*onclick="switchViewRealm\('raccoon'\
 assert.ok(html.includes('id="raccoonSummary"'), '缺少小浣熊统计条');
 assert.ok(html.includes('id="raccoonCards"'), '缺少小浣熊统计卡片容器');
 assert.ok(html.includes('id="raccoonAccountsSection"'), '缺少小浣熊账号区');
+assert.ok(html.includes('id="raccoonDisabledSection"'), '缺少小浣熊当前禁用区');
+assert.ok(html.includes('id="raccoonSearchFilter"') && html.includes('id="raccoonStatusFilter"')
+  && html.includes('id="raccoonGroupFilter"') && html.includes('id="raccoonErrorFilter"'),
+  '小浣熊账号区缺少搜索/状态/分组/错误码筛选栏');
+assert.ok(html.includes('id="btnRaccoonExport"') && html.includes('id="btnRaccoonBulkTest"')
+  && html.includes('id="btnRaccoonBulkDelete"') && html.includes('id="btnRaccoonGroupView"'),
+  '小浣熊工具栏缺少导出/测试/批量删除/按分组查看按钮');
 assert.ok(html.includes('id="raccoonAccounts"'), '缺少小浣熊账号表容器');
 assert.ok(html.includes('id="raccoonLoginModal"'), '缺少小浣熊 OAuth 登录弹窗');
 assert.ok(/id="btnRaccoonImport"[^>]*onclick="openRaccoonImportModal\(\)"/.test(html),
@@ -98,6 +105,7 @@ try {
       loadKeyModelCatalog: loadKeyModelCatalog,
       saveUsageModelSettings: saveUsageModelSettings,
       renderRaccoonAccounts: renderRaccoonAccounts,
+      renderRaccoonDisabled: renderRaccoonDisabled,
       toggleRaccoonSelection: toggleRaccoonSelection,
       toggleRaccoonSelAll: toggleRaccoonSelAll,
       raccoonScopeUids: raccoonScopeUids,
@@ -105,6 +113,13 @@ try {
       raccoonCheckinAll: raccoonCheckinAll,
       refreshRaccoonCredits: refreshRaccoonCredits,
       raccoonKeepalive: raccoonKeepalive,
+      raccoonTestAll: raccoonTestAll,
+      raccoonDeleteSelected: raccoonDeleteSelected,
+      raccoonAutoAssignSlots: raccoonAutoAssignSlots,
+      exportRaccoonAccounts: exportRaccoonAccounts,
+      toggleRaccoonGroupView: toggleRaccoonGroupView,
+      clearRaccoonFilters: clearRaccoonFilters,
+      RACCOON_FILTERS: RACCOON_FILTERS,
     };
   `)();
 } finally {
@@ -117,6 +132,7 @@ api.setViewRealm('raccoon');
 api.updateUI();
 assert.notEqual(byId('tabRaccoon').style.display, 'none', '已启用时小浣熊卡片应显示');
 assert.equal(byId('raccoonAccountsSection').style.display, '', '小浣熊视图应显示小浣熊账号区');
+assert.equal(byId('raccoonDisabledSection').style.display, '', '小浣熊视图应显示小浣熊禁用区');
 assert.equal(byId('codeartsAccountsSection').style.display, 'none', '小浣熊视图应隐藏 CodeArts 账号区');
 assert.equal(byId('workbuddyAccountsSection').style.display, 'none', '小浣熊视图应隐藏 WorkBuddy 账号区');
 assert.equal(byId('workbuddyDisabledSection').style.display, 'none', '小浣熊视图应隐藏 WorkBuddy 禁用区');
@@ -236,6 +252,30 @@ assert.ok(/realm-badge-raccoon[^>]*>固定小浣熊出口</.test(api.keyRealmBad
   api.toggleRaccoonSelAll({checked: false});
   assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-1', 'rc-2'], selected: false});
   assert.equal(byId('btnRaccoonBulkEnable').textContent, '启用');
+
+  // 对齐列渲染、筛选、禁用总览与新批量接口
+  assert.ok(tableHtml.includes('id="raccoonAccountsTable"') && tableHtml.includes('data-label="用量"')
+    && tableHtml.includes('data-label="权重"') && tableHtml.includes('data-label="保留积分"'),
+    '小浣熊账号表应包含用量、权重与保留积分列');
+  api.renderRaccoonDisabled({accounts: racOv.accounts});
+  assert.ok(byId('raccoonDisabledList').innerHTML.includes('浣熊二号'),
+    '小浣熊禁用总览应渲染已停用账号');
+
+  posts.length = 0;
+  await api.raccoonTestAll(null);
+  assert.ok(posts.some(p => p.url === '/raccoon/accounts/test-all'), 'raccoonTestAll 应调用 test-all');
+
+  await api.raccoonAutoAssignSlots(null);
+  assert.ok(posts.some(p => p.url === '/raccoon/accounts/auto-assign-slots'), 'raccoonAutoAssignSlots 应调用 auto-assign-slots');
+
+  await api.raccoonDeleteSelected(null);
+  assert.ok(posts.some(p => p.url === '/raccoon/accounts/delete-batch'), 'raccoonDeleteSelected 应调用 delete-batch');
+
+  api.RACCOON_FILTERS.status = 'disabled';
+  api.renderRaccoonAccounts(racOv);
+  assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-2'], selected: false});
+  api.clearRaccoonFilters();
+  assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-1', 'rc-2'], selected: false});
 
   console.log('raccoon UI assertions passed');
 })();

@@ -547,6 +547,141 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertLessEqual(sleeps[0], 2.5)
         pool.release(used_acct)
 
+    def test_11_parity_fields_dispatch_bulk_export_and_slots(self):
+        import http.client
+        import threading
+        import wb_settings
+        import wb_proxy as P
+
+        cfg = R.save_config(self.accounts_dir, {
+            "enabled": True,
+            "credits_auto_claim": False,
+            "max_concurrent": 2,
+        })
+        wb_settings.set_proxy_slots(self.accounts_dir, [
+            {"id": "slot-a", "name": "HK", "url": "http://127.0.0.1:17890", "enabled": True},
+            {"id": "slot-b", "name": "US", "url": "http://127.0.0.1:17891", "enabled": True},
+        ])
+        for uid, nick in (("rc-101", "Alpha"), ("rc-102", "Beta"), ("rc-103", "Gamma")):
+            R.import_credentials(cfg, {
+                "uid": uid,
+                "nickname": nick,
+                "access_token": make_jwt(uid, exp_offset=7200),
+                "refresh_token": "rt-" + uid,
+            })
+
+        # Set group / weight / reserve_credits / disabled_models and verify pool reload persistence.
+        R.set_group(cfg, "rc-101", "team-a")
+        R.set_group(cfg, "rc-102", "team-a")
+        R.set_group(cfg, "rc-103", "team-b")
+        R.set_weight(cfg, "rc-102", 8)
+        R.set_reserve_credits(cfg, "rc-101", 500)
+        R.set_disabled_models(cfg, "rc-102", ["Raccoon-Work"])
+
+        R.invalidate_pool(self.accounts_dir)
+        pool = R.pool_for(self.accounts_dir, trigger_auto=False)
+        a1 = pool.get("rc-101")
+        a2 = pool.get("rc-102")
+        a3 = pool.get("rc-103")
+        a1.auth["credit"] = 300.0   # below reserve 500 -> reserve_hit!
+        a2.auth["credit"] = 1000.0
+        a3.auth["credit"] = 1000.0
+
+        self.assertEqual(a1.group, "team-a")
+        self.assertTrue(a1.reserve_hit())
+        self.assertFalse(a1.healthy())
+        self.assertEqual(a2.weight, 8)
+        self.assertEqual(a2.disabled_models, ["raccoon-work"])
+        self.assertFalse(a2.model_usable("Raccoon-Work"))
+        self.assertTrue(a2.model_usable("GLM-5.3"))
+
+        # Pick for Raccoon-Work skips reserve_hit rc-101 and disabled_model rc-102 -> picks rc-103!
+        self.assertIs(pool.pick(model="Raccoon-Work"), a3)
+        # Pick for GLM-5.3 prefers higher-weight rc-102 over rc-103!
+        self.assertIs(pool.pick(model="GLM-5.3"), a2)
+
+        # view() exposes parity fields
+        v1 = a1.view()
+        self.assertEqual(v1["group"], "team-a")
+        self.assertTrue(v1["reserve_hit"])
+        self.assertEqual(a2.view()["disabled_models"], ["raccoon-work"])
+
+        # Group-scoped set_all
+        grp_off = R.set_all(cfg, False, group="team-a")
+        self.assertEqual(grp_off["updated"], 2)
+        self.assertTrue(pool.get("rc-101").disabled)
+        self.assertTrue(pool.get("rc-102").disabled)
+        self.assertFalse(pool.get("rc-103").disabled)
+        R.set_all(cfg, True, group="team-a")
+
+        # Auto-assign slots distributes across slot-a / slot-b for enabled unbound accounts
+        assigned = R.auto_assign_slots(cfg)
+        self.assertEqual(assigned["assigned"], 3)
+        slots_seen = {pool.get(u).proxy_slot for u in ("rc-101", "rc-102", "rc-103")}
+        self.assertTrue(slots_seen.issubset({"slot-a", "slot-b"}))
+        self.assertEqual(len(slots_seen), 2)
+        for u in ("rc-101", "rc-102", "rc-103"):
+            R.set_proxy_slot(cfg, u, "")
+
+        # Export & round-trip import preserves metadata
+        exp = R.export_accounts(cfg, uids=["rc-102"])
+        self.assertEqual(exp["count"], 1)
+        self.assertEqual(exp["accounts"][0]["group"], "team-a")
+        self.assertEqual(exp["accounts"][0]["weight"], 8)
+        self.assertEqual(exp["accounts"][0]["disabled_models"], ["raccoon-work"])
+
+        # HTTP parity routes
+        from unittest import mock
+        with mock.patch.object(P, "ACCOUNTS_DIR", self.accounts_dir), \
+             mock.patch.object(P.Handler, "_panel_ok", return_value=True), \
+             mock.patch.object(P.Handler, "_authorized", return_value=True):
+            srv = P.ThreadingHTTPServer(("127.0.0.1", 0), P.Handler)
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            self.addCleanup(th.join, 2)
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+            port = srv.server_address[1]
+
+            def call(method, path, body=None):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                hdrs = {"Content-Type": "application/json"} if body is not None else {}
+                conn.request(method, path, body=(json.dumps(body) if body is not None else None), headers=hdrs)
+                resp = conn.getresponse()
+                data = json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                return resp.status, data
+
+            st, res = call("GET", "/raccoon/accounts/export?uid=rc-102")
+            self.assertEqual(st, 200)
+            self.assertEqual(res["count"], 1)
+
+            st, res = call("POST", "/raccoon/accounts/weight", {"uid": "rc-103", "weight": 5})
+            self.assertEqual(st, 200)
+            self.assertEqual(res["weight"], 5)
+
+            st, res = call("POST", "/raccoon/accounts/reserve-credits", {"uid": "rc-103", "reserve_credits": 120})
+            self.assertEqual(st, 200)
+            self.assertEqual(res["reserve_credits"], 120.0)
+
+            st, res = call("POST", "/raccoon/accounts/test-all", {"uids": ["rc-102", "rc-103"]})
+            self.assertEqual(st, 200)
+            self.assertEqual(res["passed"], 2)
+
+            st, res = call("POST", "/raccoon/accounts/delete-batch", {"uids": ["rc-101", "rc-103"]})
+            self.assertEqual(st, 200)
+            self.assertEqual(res["deleted"], 2)
+            self.assertIsNone(pool.get("rc-101"))
+            self.assertIsNotNone(pool.get("rc-102"))
+
+            # Re-import exported rc-102 JSON cleanly restores fields
+            R.remove(cfg, "rc-102")
+            R.import_credentials(cfg, {"input": json.dumps(exp)})
+            re_a2 = R.pool_for(self.accounts_dir, trigger_auto=False).get("rc-102")
+            self.assertEqual(re_a2.group, "team-a")
+            self.assertEqual(re_a2.weight, 8)
+            self.assertEqual(re_a2.disabled_models, ["raccoon-work"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

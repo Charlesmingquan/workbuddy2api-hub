@@ -25812,6 +25812,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_raccoon_overview()
         if path == "/raccoon/accounts":
             return self._get_raccoon_accounts()
+        if path == "/raccoon/accounts/export":
+            return self._get_raccoon_accounts_export(query)
         if path == "/raccoon/desktop/scan":
             return self._get_raccoon_desktop_scan()
         if path == "/v1/balance-summary":
@@ -31363,6 +31365,21 @@ class Handler(BaseHTTPRequestHandler):
         cfg = wb_raccoon.load_config(ACCOUNTS_DIR)
         return self._json(200, wb_raccoon.desktop_scan(cfg))
 
+    def _get_raccoon_accounts_export(self, query):
+        if not self._authorized():
+            return
+        cfg = wb_raccoon.load_config(ACCOUNTS_DIR)
+        uids = []
+        for raw in query.get("uid") or []:
+            uids.extend(part.strip() for part in str(raw).split(",") if part.strip())
+        doc = wb_raccoon.export_accounts(cfg, uids=uids or None)
+        if uids and doc.get("count", 0) == 0:
+            return self._error(404, "no matching raccoon account", "invalid_request_error")
+        if (query.get("download") or ["0"])[0] in ("1", "true", "yes"):
+            stamp = wb_time.strftime("%Y%m%d-%H%M%S", wb_time.localtime())
+            return self._download("raccoon-accounts-%s.json" % stamp, doc)
+        return self._json(200, doc)
+
     def _raccoon_admin_error(self, exc):
         if isinstance(exc, wb_raccoon.RaccoonNotFound):
             return self._error(404, str(exc), "invalid_request_error")
@@ -31429,7 +31446,17 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/raccoon/accounts/set-all":
                 return self._json(200, wb_raccoon.set_all(
                     cfg, bool(payload.get("enabled", True)),
-                    uids=uids, reason=str(payload.get("reason") or "")))
+                    uids=uids,
+                    group=(str(payload.get("group") or "").strip() or None),
+                    reason=str(payload.get("reason") or "")))
+            if path == "/raccoon/accounts/delete-batch":
+                if not uids:
+                    return self._error(400, "uids required", "invalid_request_error")
+                return self._json(200, wb_raccoon.remove_many(cfg, uids))
+            if path == "/raccoon/accounts/test-all":
+                return self._json(200, wb_raccoon.test_many(cfg, uids=uids))
+            if path == "/raccoon/accounts/auto-assign-slots":
+                return self._json(200, wb_raccoon.auto_assign_slots(cfg, uids=uids))
             if not uid:
                 return self._error(400, "uid required", "invalid_request_error")
             if path == "/raccoon/accounts/credits":
@@ -31442,6 +31469,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/raccoon/accounts/note":
                 return self._json(200, wb_raccoon.set_note(
                     cfg, uid, payload.get("note")))
+            if path == "/raccoon/accounts/group":
+                return self._json(200, wb_raccoon.set_group(
+                    cfg, uid, payload.get("group")))
+            if path == "/raccoon/accounts/weight":
+                return self._json(200, wb_raccoon.set_weight(
+                    cfg, uid, payload.get("weight")))
+            if path == "/raccoon/accounts/reserve-credits":
+                return self._json(200, wb_raccoon.set_reserve_credits(
+                    cfg, uid, payload.get("reserve_credits")))
+            if path == "/raccoon/accounts/disabled-models":
+                return self._json(200, wb_raccoon.set_disabled_models(
+                    cfg, uid, payload.get("models")))
             if path == "/raccoon/accounts/tasks":
                 return self._json(200, wb_raccoon.set_tasks_enabled(
                     cfg, uid, payload.get("enabled", True)))

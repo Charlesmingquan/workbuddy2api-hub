@@ -695,6 +695,10 @@ class RaccoonAccount(object):
         self.models_fetched_at = 0.0
         self.checkin = None
         self.note = ""
+        self.group = ""
+        self.weight = 1
+        self.reserve_credits = None
+        self.disabled_models = []
         self.tasks_enabled = True
         self.info = None
         self.info_fetched_at = 0.0
@@ -803,8 +807,20 @@ class RaccoonAccount(object):
             self.needs_relogin = True
             self.last_error = "会话已达 30 天上限，需重新登录或同步官方客户端"
 
+    def reserve_hit(self):
+        with self._lock:
+            rc = self.reserve_credits
+        if rc is None or rc <= 0:
+            return False
+        avail = self.available_credits()
+        if avail is None:
+            return False
+        return avail <= rc
+
     def healthy(self, now=None):
         now = time.time() if now is None else now
+        if self.reserve_hit():
+            return False
         return ((not self.disabled) and (not self.needs_relogin)
                 and now >= self.cool_until)
 
@@ -830,6 +846,8 @@ class RaccoonAccount(object):
             return True
         now = time.time() if now is None else now
         with self._lock:
+            if mid in self.disabled_models:
+                return False
             until = self.model_cool_until.get(mid)
             if until is not None:
                 if now < float(until):
@@ -978,6 +996,11 @@ class RaccoonAccount(object):
             "proxy_slot": self.proxy_slot,
             "proxy": self.proxy,
             "note": self.note,
+            "group": self.group,
+            "weight": int(self.weight or 1),
+            "reserve_credits": self.reserve_credits,
+            "reserve_hit": self.reserve_hit(),
+            "disabled_models": list(self.disabled_models),
             "tasks_enabled": bool(self.tasks_enabled),
         }
 
@@ -1010,6 +1033,24 @@ class RaccoonPool(object):
             acct.needs_relogin = bool(entry.get("needs_relogin")) or bool(acct.auth.get("session_capped"))
             acct.auth_err_count = int(entry.get("auth_err_count") or 0)
             acct.note = str(entry.get("note") or "")[:200]
+            acct.group = str(entry.get("group") or "").strip()[:40]
+            try:
+                w = int(entry.get("weight") or 1)
+            except (TypeError, ValueError):
+                w = 1
+            acct.weight = max(1, min(100, w))
+            raw_rc = entry.get("reserve_credits")
+            if raw_rc is None or raw_rc == "":
+                acct.reserve_credits = None
+            else:
+                try:
+                    acct.reserve_credits = max(0.0, float(raw_rc))
+                except (TypeError, ValueError):
+                    acct.reserve_credits = None
+            raw_dm = entry.get("disabled_models")
+            acct.disabled_models = sorted({
+                str(m).strip().lower() for m in (raw_dm or []) if str(m).strip()
+            }) if isinstance(raw_dm, list) else []
             acct.tasks_enabled = bool(entry.get("tasks_enabled", True))
             if isinstance(entry.get("checkin"), dict):
                 acct.checkin = entry["checkin"]
@@ -1050,6 +1091,10 @@ class RaccoonPool(object):
                 "last_error": acct.last_error,
                 "checkin": acct.checkin,
                 "note": acct.note,
+                "group": acct.group,
+                "weight": int(acct.weight or 1),
+                "reserve_credits": acct.reserve_credits,
+                "disabled_models": list(acct.disabled_models),
                 "tasks_enabled": bool(acct.tasks_enabled),
             })
         try:
@@ -1207,6 +1252,61 @@ class RaccoonPool(object):
         self.save_state()
         return True
 
+    def set_group(self, uid, group):
+        acct = self.get(uid)
+        if acct is None:
+            return False
+        acct.group = str(group or "").strip()[:40]
+        self.save_state()
+        return True
+
+    def set_weight(self, uid, weight):
+        acct = self.get(uid)
+        if acct is None:
+            return False
+        if isinstance(weight, bool):
+            raise RaccoonBadRequest("weight must be an integer")
+        try:
+            val = int(weight)
+        except (TypeError, ValueError):
+            raise RaccoonBadRequest("weight must be an integer")
+        acct.weight = max(1, min(100, val))
+        self.save_state()
+        return True
+
+    def set_reserve_credits(self, uid, value):
+        acct = self.get(uid)
+        if acct is None:
+            return False
+        if value is None or str(value).strip() == "":
+            acct.reserve_credits = None
+        else:
+            if isinstance(value, bool):
+                raise RaccoonBadRequest("reserve_credits must be a number")
+            try:
+                num = float(value)
+            except (TypeError, ValueError):
+                raise RaccoonBadRequest("reserve_credits must be a number")
+            if num < 0:
+                raise RaccoonBadRequest("reserve_credits cannot be negative")
+            acct.reserve_credits = round(num, 2)
+        self.save_state()
+        return True
+
+    def set_disabled_models(self, uid, models):
+        acct = self.get(uid)
+        if acct is None:
+            return False
+        if models is None:
+            clean = []
+        elif isinstance(models, list):
+            clean = sorted({str(m).strip().lower() for m in models if str(m).strip()})
+        else:
+            raise RaccoonBadRequest("models must be a list")
+        acct.disabled_models = clean
+        self.save_state()
+        return True
+
     def set_tasks_enabled(self, uid, enabled):
         acct = self.get(uid)
         if acct is None:
@@ -1262,10 +1362,11 @@ class RaccoonPool(object):
             r429 = a.recent_429_count(now)
             rpm = a.recent_request_count(now)
             if cred is not None and cred > 0.0 and avg_credit > 0.0:
-                weight = max(0.5, min(2.0, cred / avg_credit))
+                credit_factor = max(0.5, min(2.0, cred / avg_credit))
             else:
-                weight = 1.0
-            weighted_rpm = round((rpm + 1.0) / weight, 4)
+                credit_factor = 1.0
+            eff_weight = credit_factor * max(1, int(a.weight or 1))
+            weighted_rpm = round((rpm + 1.0) / eff_weight, 4)
             return (active_ratio, zero_credit, r429, weighted_rpm, a.last_used or 0.0, a.uid)
 
         pool.sort(key=_dispatch_key)
@@ -2194,6 +2295,38 @@ def _import_one_credential(cfg, item):
         "expires_at": expires_at or _jwt_expiry_ms(access),
     }
     acct = _finish_login(cfg, doc)
+    pool = pool_for(cfg["accounts_dir"], trigger_auto=False)
+    changed = False
+    slot_val = str(item.get("proxy_slot") or item.get("proxySlot") or "").strip()
+    if slot_val:
+        with acct._lock:
+            acct.proxy_slot = slot_val
+            acct.auth["proxySlot"] = slot_val
+            acct.auth = save_auth(pool.accounts_dir, acct.auth)
+        pool.apply_proxy_slots()
+    if item.get("note"):
+        pool.set_note(acct.uid, item.get("note"))
+        changed = True
+    if item.get("group"):
+        pool.set_group(acct.uid, item.get("group"))
+        changed = True
+    if item.get("weight") not in (None, ""):
+        try:
+            pool.set_weight(acct.uid, item.get("weight"))
+            changed = True
+        except RaccoonError:
+            pass
+    if "reserve_credits" in item and item.get("reserve_credits") not in (None, ""):
+        try:
+            pool.set_reserve_credits(acct.uid, item.get("reserve_credits"))
+            changed = True
+        except RaccoonError:
+            pass
+    if isinstance(item.get("disabled_models"), list) and item.get("disabled_models"):
+        pool.set_disabled_models(acct.uid, item.get("disabled_models"))
+        changed = True
+    if changed:
+        invalidate_overview()
     return {"ok": True, "account": acct.view(), "message": "导入成功：%s" % acct.nickname}
 
 
@@ -3975,6 +4108,38 @@ def set_note(config, uid, note):
     return {"ok": True, "uid": uid, "note": pool.get(uid).note}
 
 
+def set_group(config, uid, group):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    if not pool.set_group(uid, group):
+        raise RaccoonNotFound("account not found")
+    invalidate_overview()
+    return {"ok": True, "uid": uid, "group": pool.get(uid).group}
+
+
+def set_weight(config, uid, weight):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    if not pool.set_weight(uid, weight):
+        raise RaccoonNotFound("account not found")
+    invalidate_overview()
+    return {"ok": True, "uid": uid, "weight": pool.get(uid).weight}
+
+
+def set_reserve_credits(config, uid, value):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    if not pool.set_reserve_credits(uid, value):
+        raise RaccoonNotFound("account not found")
+    invalidate_overview()
+    return {"ok": True, "uid": uid, "reserve_credits": pool.get(uid).reserve_credits}
+
+
+def set_disabled_models(config, uid, models):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    if not pool.set_disabled_models(uid, models):
+        raise RaccoonNotFound("account not found")
+    invalidate_overview()
+    return {"ok": True, "uid": uid, "disabled_models": list(pool.get(uid).disabled_models)}
+
+
 def set_tasks_enabled(config, uid, enabled):
     pool = pool_for(config["accounts_dir"], trigger_auto=False)
     if not pool.set_tasks_enabled(uid, enabled):
@@ -4081,12 +4246,97 @@ def keepalive(config, uids=None):
     }
 
 
-def set_all(config, enabled, uids=None, reason=""):
+def remove_many(config, uids):
+    uid_list = list(uids or [])
+    if not uid_list:
+        raise RaccoonBadRequest("uids required")
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    deleted = 0
+    for uid in uid_list:
+        if pool.remove(str(uid).strip()):
+            deleted += 1
+    if deleted:
+        invalidate_overview()
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "total": len(uid_list),
+        "message": "已删除 %d 个小浣熊账号" % deleted,
+    }
+
+
+def test_many(config, uids=None):
     pool = pool_for(config["accounts_dir"], trigger_auto=False)
     uid_set = _normalize_uids(uids)
     targets = [
+        acct.uid for acct in list(pool.accounts)
+        if (uid_set is None and not acct.disabled) or (uid_set is not None and acct.uid in uid_set)
+    ]
+    results = []
+    passed = 0
+    failed = 0
+    for uid in targets:
+        try:
+            r = test_account(config, uid)
+        except RaccoonError as exc:
+            r = {"ok": False, "uid": uid, "message": str(exc)[:200]}
+        results.append(r)
+        if r.get("ok"):
+            passed += 1
+        else:
+            failed += 1
+    return {
+        "ok": failed == 0,
+        "passed": passed,
+        "failed": failed,
+        "total": len(targets),
+        "results": results,
+        "message": "测试完成：%d 通过，%d 失败" % (passed, failed),
+    }
+
+
+def export_accounts(config, uids=None):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
+    exported = []
+    for acct in sorted(list(pool.accounts), key=lambda a: a.uid):
+        if uid_set is not None and acct.uid not in uid_set:
+            continue
+        with acct._lock:
+            auth = dict(acct.auth)
+        entry = {
+            "uid": acct.uid,
+            "nickname": acct.nickname,
+            "email": acct.email,
+            "access_token": auth.get("access_token") or "",
+            "refresh_token": auth.get("refresh_token") or "",
+            "expires_at": auth.get("expires_at") or 0,
+            "client_device_id": auth.get("client_device_id") or "",
+            "proxy_slot": acct.proxy_slot,
+            "note": acct.note,
+            "group": acct.group,
+            "weight": int(acct.weight or 1),
+            "reserve_credits": acct.reserve_credits,
+            "disabled_models": list(acct.disabled_models),
+        }
+        exported.append(entry)
+    return {
+        "version": 1,
+        "realm": "raccoon",
+        "exported_at": _beijing_iso(),
+        "count": len(exported),
+        "accounts": exported,
+    }
+
+
+def set_all(config, enabled, uids=None, group=None, reason=""):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
+    group_val = str(group or "").strip() if group is not None else None
+    targets = [
         acct for acct in list(pool.accounts)
-        if uid_set is None or acct.uid in uid_set
+        if (uid_set is None or acct.uid in uid_set)
+        and (group_val is None or acct.group == group_val)
     ]
     updated = 0
     for acct in targets:
@@ -4103,6 +4353,43 @@ def set_all(config, enabled, uids=None, reason=""):
         "updated": updated,
         "total": len(targets),
         "message": ("已启用 %d 个小浣熊账号" if enabled else "已停用 %d 个小浣熊账号") % updated,
+    }
+
+
+def auto_assign_slots(config, uids=None):
+    slots = [s for s in wb_settings.proxy_slots(config["accounts_dir"]) if s.get("enabled")]
+    if not slots:
+        raise RaccoonBadRequest("没有已启用的代理槽")
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
+    valid_ids = [s["id"] for s in slots]
+    counts = {sid: 0 for sid in valid_ids}
+    for acct in list(pool.accounts):
+        if acct.proxy_slot in counts:
+            counts[acct.proxy_slot] += 1
+    assigned = 0
+    skipped = 0
+    for acct in list(pool.accounts):
+        if uid_set is not None and acct.uid not in uid_set:
+            continue
+        if acct.disabled or acct.proxy_slot:
+            skipped += 1
+            continue
+        chosen = min(valid_ids, key=lambda sid: (counts[sid], sid))
+        counts[chosen] += 1
+        with acct._lock:
+            acct.proxy_slot = chosen
+            acct.auth["proxySlot"] = chosen
+            acct.auth = save_auth(pool.accounts_dir, acct.auth)
+        assigned += 1
+    if assigned:
+        pool.apply_proxy_slots(slots)
+        invalidate_overview()
+    return {
+        "ok": True,
+        "assigned": assigned,
+        "skipped": skipped,
+        "message": ("已为 %d 个小浣熊账号分配代理出口" % assigned) if assigned else "没有可分配的未绑定账号",
     }
 
 
