@@ -1,3 +1,22 @@
+## v2.5.2
+
+- **小浣熊动态分布调度与 429 阶梯退避（保留会话粘性）**：
+  - [`wb_raccoon.py`](../wb_raccoon.py) 将小浣熊单账号默认并发从 `5` 下调为 `2`，新增 `soft_cooldown_max_seconds`（默认 `600s`）并在设置页开放配置。
+  - 在完整保留会话粘性（Sticky Affinity）的前提下，将池内选号改为按「并发负载比 + 零积分沉底 + 近 10 分钟 429 次数防乒乓 + 按剩余积分动态加权的 1 分钟请求密度（RPM）」综合排序；首次 429 优先仅冷却当前模型，连续触发后升级为整号指数退避冷却（±15% 随机抖动），并在 429 换号前加入短随机退避（`_rate_retry_backoff`）。
+  - 顺带修复降并发后暴露的两个并发槽位问题：`_post_image()` 成功返回时补齐 `pool.release(acct)`，以及为 `RaccoonStream.close()` 增加幂等保护防止非流式场景二次扣减并发；[`dashboard.html`](../dashboard.html) 账号表同步展示 `模型冷却(N)` 徽章与 `1m: X次` 密度提示（[`tests/_test_raccoon_native.py`](../tests/_test_raccoon_native.py)、[`tests/_test_raccoon_ui.js`](../tests/_test_raccoon_ui.js)）。
+- **小浣熊与新版账号页体验修复**：
+  - [`dashboard.html`](../dashboard.html) 新版 UI 账号页顶部新增快捷切渠控件（`#nextAccountsRealmSwitch`），与网关页保持双向同步（[`tests/_test_accounts_realm_switch.js`](../tests/_test_accounts_realm_switch.js)）。
+  - 拆分小浣熊「`+ 添加账号 (OAuth)`」与独立「`导入账号`」按钮，支持多选 `.json` 文件、嵌套结构与批量数组导入，不再误触发 OAuth 浏览器授权窗口。
+  - 修正 [`wb_raccoon.py`](../wb_raccoon.py) 对上游 `/model_catalog` 的短名（`description`）与简介（`display_description`）字段映射以及 `default_model` 标记，并完善 `/v1/responses` 扁平 `tools` 与 `tool_choice` 归一化，修复传入上游报 HTTP 400 的问题（[`tests/_test_raccoon_routing.py`](../tests/_test_raccoon_routing.py)）。
+- **签到瞬时重试与无状态 500 延迟刷新（[PR #94](https://github.com/niyouqianma/workbuddy2api-hub/pull/94)，感谢 [@Charlesmingquan](https://github.com/Charlesmingquan)）**：
+  - [`wb_scheduler.py`](../wb_scheduler.py) 对国内版定时签到遇到瞬时错误（`请求处理中` / `稍后重试` / `Temporary failure` / `HTTP 429` / `timeout` / `超时`）增加 `5~10s` 单次退避重试，同时继续保留面板可配的账号间错峰延时（[`tests/_test_scheduler_checkin_retry.py`](../tests/_test_scheduler_checkin_retry.py)）。
+  - [`wb_proxy.py`](../wb_proxy.py) 对无业务码 HTTP 500（`exc.code == 500 and code is None`）不计账号失败与冷却、换号继续并去重调度 60s 后后台 OAuth 刷新（跳过 API Key / 缺 RT / 已吊销账号，[`tests/_test_upstream_500_no_charge.py`](../tests/_test_upstream_500_no_charge.py)、[`tests/_test_egress_backoff.py`](../tests/_test_egress_backoff.py)）。
+- **移除已下线 `hy3` 与每日活跃回退增强（[#97](https://github.com/niyouqianma/workbuddy2api-hub/issues/97)）**：
+  - 从 [`wb_catalog.py`](../wb_catalog.py) 静态目录与 [`wb_proxy.py`](../wb_proxy.py) UI 排序移除已下线 `hy3`，收紧 `free_model_candidates()` 在高层目录产出候选后停止向下回落；在 [`wb_accounts.py`](../wb_accounts.py) 桌面腿与网页腿建会话（`_web_conversation_create`）统一支持 `code 11102` / `"service info not found"` 自动切下一个可用模型（[`tests/_test_hy3_retired.py`](../tests/_test_hy3_retired.py)）。
+- **修复 Windows 版本回退误报备份不完整（[#96](https://github.com/niyouqianma/workbuddy2api-hub/issues/96)）**：
+  - [`wb_update_portable.py`](../wb_update_portable.py) `backup_complete()` 放行合法 0 字节 `__init__.py` 包标记文件（如 `wb_webgateway/protocols/__init__.py`），恢复现有与后续 Windows 备份的回退按钮可用状态（[`tests/_test_update_rollback.py`](../tests/_test_update_rollback.py)）。
+- **全量测试**：**374 个套件：283 个 Python + 91 个 JS，374 passed, 0 failed, 0 skipped**。
+
 ## v2.5.1
 
 - **批量/定时签到随机延时、账号乱序、整点错峰与 401 刷新诊断持久化（[#92](https://github.com/niyouqianma/workbuddy2api-hub/issues/92)）**：
