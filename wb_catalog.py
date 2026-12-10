@@ -280,40 +280,6 @@ _JSON = r'''
     "disabledMultimodal": false
   },
   {
-    "id": "hy3",
-    "name": "Hy3",
-    "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
-    "descriptionZh": "混元思考模型，具有增强的推理能力",
-    "credits": "x0.00",
-    "maxInputTokens": 192000,
-    "maxOutputTokens": 64000,
-    "maxAllowedSize": 192000,
-    "supportsImages": true,
-    "supportsToolCall": true,
-    "supportsReasoning": true,
-    "onlyReasoning": true,
-    "reasoning": {
-      "canDisableThinking": false,
-      "defaultEffort": "high",
-      "summary": "auto",
-      "supportedEfforts": [
-        "low",
-        "high"
-      ]
-    },
-    "relatedModels": {
-      "lite": "hy3",
-      "reasoning": "hy3"
-    },
-    "temperature": 0.9,
-    "top_p": 1,
-    "vendor": "j",
-    "tags": [
-      "craft"
-    ],
-    "disabledMultimodal": false
-  },
-  {
     "id": "gpt-5.6-sol",
     "name": "GPT-5.6-Sol",
     "descriptionEn": "OpenAI's flagship model for complex reasoning and long-horizon task",
@@ -726,41 +692,6 @@ STATIC_INTL_MODELS = STATIC_MODELS
 
 _CN_JSON = r'''
 [
-  {
-    "credits": "x0.00",
-    "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
-    "descriptionZh": "混元思考模型，具有增强的推理能力",
-    "disabledMultimodal": false,
-    "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNyIgaGVpZ2h0PSIxNiIgdmlld0JveD0iLTAuNDM3NSAwIDMxLjg3NSAzMCIgZmlsbD0ibm9uZSI+CiAgPHBhdGggZD0iTTE1LjIyODcgMzBDMjMuNDYwMyAzMCAzMC4xMzMzIDIzLjI4NDMgMzAuMTMzMyAxNUMzMC4xMzMzIDYuNzE1NzMgMjMuNDYwMyAwIDE1LjIyODcgMEM2Ljk5NzIgMCAwLjMyNDIxOSA2LjcxNTczIDAuMzI0MjE5IDE1QzAuMzI0MjE5IDIzLjI4NDMgNi45OTcyIDMwIDE1LjIyODcgMzBaIiBmaWxsPSIjQjNEREYyIi8+CiAgPHBhdGggZD0iTTE1LjIzMTggMjkuOTk2NkMxOS4zNDY3IDI5Ljk5NjYgMjIuNjgyNCAyNi42Mzk1IDIyLjY4MjQgMjIuNDk4M0MyMi42ODI0IDE4LjM1NzEgMTkuMzQ2NyAxNSAxNS4yMzE4IDE1QzExLjExNyAxNSA3Ljc4MTI1IDE4LjM1NzEgNy43ODEyNSAyMi40OTgzQzcuNzgxMjUgMjYuNjM5NSAxMS4xMTcgMjkuOTk2NiAxNS4yMzE4IDI5Ljk5NjZaIiBmaWxsPSIjMDA1M0UwIi8+CiAgPG1hc2sgaWQ9Im1hc2swXzYyMV8zMTE1IiBzdHlsZT0ibWFzay10eXBlOmx1bWluYW5jZSIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjMxIiBoZWlnaHQ9IjMwIj4KICAgIDxwYXRoIGQ9Ik0xNS4yMzI2IDMwQzIzLjQ2NDIgMzAgMzAuMTM3MiAyMy4yODQzIDMwLjEzNzIgMTVDMzAuMTM3MiA2LjcxNTczIDIzLjQ2NDIgMCAxNS4yMzI2IDBDNy4wMDExMSAwIDAuMzI4MTI1IDYuNzE1NzMgMC4zMjgxMjUgMTVDMC4zMjgxMjUgMjMuMjg0MyA3LjAwMTExIDMwIDE1LjIzMjYgMzBaIiBmaWxsPSJ3aGl0ZSIvPgogIDwvbWFzaz4KICA8ZyBtYXNrPSJ1cmwoI21hc2swXzYyMV8zMTE1KSI+CiAgICA8cGF0aCBkPSJNMTUuMjMyNCAzMEwzMC4xMzcgMzBMMzAuMTM3IDBMMTUuMjMyNCAwTDE1LjIzMjQgMzBaIiBmaWxsPSIjMDA1M0UwIi8+CiAgPC9nPgogIDxwYXRoIGQ9Ik0xNS4yMzE4IDE0Ljk5NjZDMTkuMzQ2NyAxNC45OTY2IDIyLjY4MjQgMTEuNjM5NSAyMi42ODI0IDcuNDk4MzFDMjIuNjgyNCAzLjM1NzExIDE5LjM0NjcgMCAxNS4yMzE4IDBDMTEuMTE3IDAgNy43ODEyNSAzLjM1NzExIDcuNzgxMjUgNy40OTgzMUM3Ljc4MTI1IDExLjYzOTUgMTEuMTE3IDE0Ljk5NjYgMTUuMjMxOCAxNC45OTY2WiIgZmlsbD0iI0IzRERGMiIvPgogIDxwYXRoIGQ9Ik0xNS4zNzEyIDAuMDA2NzRDMTguNTA2OSAwLjA4NDI5IDIxLjAyMjggMi42NjAxNSAyMS4wMjI4IDUuODMyNzdDMjEuMDIyOCA4LjUwOTc3IDE5LjIyNzEgMTAuODMyOCAxNi42MDA3IDExLjUwMzdDMTQuNDA5NyAxMS45NzU3IDEyLjcyNDYgMTMuOTg1MiAxMi43MjQ2IDE2LjM5MjRDMTIuNzI0NiAxOS4xNjA1IDE0Ljk1MjQgMjEuNDAyNiAxNy43MDI4IDIxLjQwMjZDMTguNDE2NCAyMS40MDI2IDE5LjM4NzkgMjEuMjM0IDIwLjAwMSAyMC45NjA5QzIzLjk2NzUgMTkuMzQ5MyAyNi40NyAxNS40NTUyIDI2LjQ3IDEwLjg4NjdDMjYuNDcgNC44NzE4OCAyMS42MjU4IDAgMTUuNjU1OSAwQzE1LjU1ODggMCAxNS40NjUgMC4wMDMzNyAxNS4zNzEyIDAuMDA2NzRaIiBmaWxsPSIjMkFCOUZGIi8+CiAgPHBhdGggZD0iTTQuMjAyMjIgMTguOTAyOEM0LjIwMjIyIDE1Ljg3MTggNS40MTE2IDEzLjEyNCA3LjM2ODA1IDExLjEyMTNDNy44NzcyNiAxMC41NTQ5IDguMTkyMTcgOS44MTMxMyA4LjE5MjE3IDguOTkzODRDOC4xOTIxNyA3LjI1NzUgNi43OTUxOCA1Ljg1MTU2IDUuMDY5ODkgNS44NTE1NkMzLjg3MDU2IDUuODUxNTYgMi44Mjg2OCA2LjUzNTk5IDIuMzA2MDcgNy41MzczM0MxLjA0OTc5IDkuNzM1NTggMC4zMjYxNzIgMTIuMjgxMSAwLjMyNjE3MiAxNS4wMDE5QzAuMzI2MTcyIDIzLjA5MzYgNi42OTQ2OCAyOS42ODUgMTQuNjY0NSAyOS45ODg0QzguODM4NzMgMjkuNjkxNyA0LjIwMjIyIDI0Ljg0MzUgNC4yMDIyMiAxOC45MDI4WiIgZmlsbD0iIzAwNTNFMCIvPgogIDxwYXRoIGQ9Ik0xNC42NjggMjkuOTg0NEMxNC44NTU2IDI5Ljk5NDUgMTUuMDQ2NSAyOS45OTc5IDE1LjIzNDEgMjkuOTk3OUMxNS4wNDMyIDI5Ljk5NzkgMTQuODU1NiAyOS45OTExIDE0LjY2OCAyOS45ODQ0WiIgZmlsbD0iIzAwNTNFMCIvPgogIDxwYXRoIGQ9Ik0xNS4zNzU2IDAuMDA3ODEyNUMxOC41MTEzIDAuMDg1MzU4IDIxLjAyNzIgMi42NjEyMiAyMS4wMjcyIDUuODMzODRDMjEuMDI3MiA4LjUxMDg0IDE5LjIwMTQgMTAuODM3MiAxNi42MDUxIDExLjUwNDhDMTQuNjI4NSAxMS45NjY3IDEzLjE2NzkgMTMuNTM0NCAxMi44MjYyIDE1LjQwMjNDMTMuODk0OCAxNS4wMDQ0IDE1LjIzMTUgMTUuMDA0NCAxNS4yMzE1IDE1LjAwNDRDMTkuMzQ4OCAxNS4wMDQ0IDIyLjY4MjEgMTEuNjQ2NCAyMi42ODIxIDcuNTA2MTJDMjIuNjgyMSAzLjM2NTg3IDE5LjQyMjUgMC4wODUzNTggMTUuMzc1NiAwLjAwNzgxMjVaIiBmaWxsPSIjRUNFQ0VFIi8+Cjwvc3ZnPgo=",
-    "id": "hy3",
-    "maxAllowedSize": 192000,
-    "maxInputTokens": 192000,
-    "maxOutputTokens": 64000,
-    "name": "Hy3",
-    "onlyReasoning": true,
-    "reasoning": {
-      "canDisableThinking": false,
-      "defaultEffort": "high",
-      "summary": "auto",
-      "supportedEfforts": [
-        "low",
-        "high"
-      ]
-    },
-    "relatedModels": {
-      "lite": "hy3",
-      "reasoning": "hy3"
-    },
-    "supportsImages": true,
-    "supportsReasoning": true,
-    "supportsToolCall": true,
-    "tags": [
-      "craft"
-    ],
-    "temperature": 0.9,
-    "top_p": 1,
-    "vendor": "j"
-  },
   {
     "credits": "x0.05",
     "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",

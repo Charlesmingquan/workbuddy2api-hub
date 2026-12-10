@@ -399,15 +399,33 @@ class SwitchOnTests(_OpenUpstreamHarness):
             account.chat_base_url() + wb_proxy.CHAT_PATH, account.proxy)
         self.assertEqual(wb_egress.streak(key), 1)
 
-    def test_500_stays_on_the_account(self):
-        # 500 is deliberately left with the account until it gets another look.
+    def test_stateless_500_does_not_charge_and_schedules_refresh(self):
+        # HTTP 500 with no business error code triggers delayed credential refresh
+        # rather than penalizing the account's failure counter.
         account = self.add_account("u-500")
+        scheduled = []
 
         def urlopen(req, timeout=30, proxy=""):
             raise urllib.error.HTTPError(req.full_url, 500, "Server Error", {}, None)
 
-        self.run_request(urlopen, egress_backoff=True)
+        with mock.patch.object(wb_proxy, "schedule_500_token_refresh",
+                               side_effect=scheduled.append):
+            self.run_request(urlopen, egress_backoff=True)
+        self.assertEqual(account.fails, 0)
+        self.assertGreaterEqual(len(scheduled), 1)
+        self.assertTrue(all(acc is account for acc in scheduled))
+
+    def test_500_with_business_code_still_charges(self):
+        account = self.add_account("u-500-coded")
+
+        def urlopen(req, timeout=30, proxy=""):
+            body = io.BytesIO(b'{"code": 12345, "msg": "err"}')
+            raise urllib.error.HTTPError(req.full_url, 500, "Server Error", {}, body)
+
+        with mock.patch.object(wb_proxy, "schedule_500_token_refresh") as sched:
+            self.run_request(urlopen, egress_backoff=True)
         self.assertGreater(account.fails, 0)
+        sched.assert_not_called()
 
     def test_a_served_request_clears_the_egress_streak(self):
         account = self.add_account("u-recover")

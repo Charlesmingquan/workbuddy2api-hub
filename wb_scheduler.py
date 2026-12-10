@@ -635,6 +635,18 @@ class Scheduler:
                     if acc.can_checkin():
                         self.log(f"检测到国内版账号 [{uid8}] 今日尚未签到，执行自动签到...")
                         res = acc.checkin(trigger="scheduler")
+                        # 失败只重试一次：上游“请求处理中，请勿重复操作”、瞬时 DNS /
+                        # 429 很常见，立刻放弃会把本来能成功的账号记成失败；但绝不无限
+                        # 重试，避免把定时批次变成对上游的持续轰炸（PR #94）。
+                        if not res.get("ok") and not getattr(acc, "account_banned", False):
+                            err_text = str(res.get("error") or res.get("msg") or "")
+                            if any(k in err_text for k in (
+                                    "请求处理中", "稍后重试", "Temporary failure",
+                                    "HTTP 429", "timeout", "超时")):
+                                self.log(f"账号 [{uid8}] 签到首次未成功（{err_text[:60]}），"
+                                         f"5~10s 后重试一次")
+                                time.sleep(random.uniform(5.0, 10.0))
+                                res = acc.checkin(trigger="scheduler")
                         if res.get("ok"):
                             checkin_count += 1
                             self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")

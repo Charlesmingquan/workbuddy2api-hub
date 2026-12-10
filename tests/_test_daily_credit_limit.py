@@ -292,11 +292,12 @@ class CreditGuardPoolTests(unittest.TestCase):
 class FreeModelViewTests(unittest.TestCase):
     def test_free_table_is_built_per_realm_from_the_catalogue(self):
         view = P.free_models_by_realm()
-        # hy3 is the free model on both exits in the current catalogue.
-        self.assertIn("hy3", view["intl"])
-        self.assertIn("hy3", view["cn"])
-        # hy4-preview-f is free on the domestic exit only; the international
-        # catalogue no longer lists it at all.
+        # hy3 has been removed upstream; hy4free/hy4flash-free are the confirmed
+        # baseline free models, and hy4-preview-f is free on the domestic exit.
+        self.assertNotIn("hy3", view["intl"])
+        self.assertNotIn("hy3", view["cn"])
+        self.assertIn("hy4free", view["intl"])
+        self.assertIn("hy4flash-free", view["intl"])
         self.assertIn("hy4-preview-f", view["cn"])
         self.assertNotIn("hy4-preview-f", view["intl"])
         # deepseek-v4.1-flash-sg carries x0.11 on the international exit now,

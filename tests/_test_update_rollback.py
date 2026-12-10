@@ -133,6 +133,28 @@ class BackupInspectionTests(unittest.TestCase):
         self.assertFalse(entries[0]["complete"])
         self.assertIn("dashboard.html", entries[0]["reason"])
 
+    def test_a_backup_with_empty_init_py_is_still_complete(self):
+        files = [
+            "wb_proxy.py",
+            "dashboard.html",
+            "wb_webgateway/protocols/__init__.py",
+            "wb_webgateway/providers/__init__.py",
+        ]
+        backup = make_backup(self.root, "2.0.0", "1.0.0", files=files,
+                             manifest_files=files)
+        write(os.path.join(backup, "wb_webgateway", "protocols", "__init__.py"), "")
+        write(os.path.join(backup, "wb_webgateway", "providers", "__init__.py"), "")
+        entries = U.list_backups(self.root)
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0]["complete"], entries[0]["reason"])
+
+    def test_a_backup_with_empty_non_init_file_is_rejected(self):
+        backup = make_backup(self.root, "2.0.0", "1.0.0")
+        write(os.path.join(backup, "dashboard.html"), "")
+        entries = U.list_backups(self.root)
+        self.assertFalse(entries[0]["complete"])
+        self.assertIn("dashboard.html", entries[0]["reason"])
+
     def test_a_backup_whose_metadata_disagrees_with_its_folder_is_rejected(self):
         backup = make_backup(self.root, "2.0.0", "1.0.0")
         write(os.path.join(backup, "backup.json"),

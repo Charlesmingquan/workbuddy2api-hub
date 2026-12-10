@@ -958,7 +958,7 @@ def _daily_chat_model_fallback_allowed(status, detail):
     code = _nested_error_code(payload)
     if code == 11140 or status == 401:
         return False
-    if code in (14018, 6004, 6005):
+    if code in (14018, 6004, 6005, 11102):
         return True
     if status in (402, 408, 429) or (isinstance(status, int) and status >= 500):
         return True
@@ -966,6 +966,7 @@ def _daily_chat_model_fallback_allowed(status, detail):
         "insufficient credit", "credits exhausted", "credit exhausted",
         "quota", "rate limit", "frequency limit", "model not found",
         "no such model", "invalid model", "unsupported model",
+        "service info not found",
         "额度", "积分", "限流", "模型不存在", "不支持该模型"))
 
 

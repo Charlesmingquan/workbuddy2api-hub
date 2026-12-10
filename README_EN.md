@@ -278,7 +278,7 @@ python tests/run_all.py            # Run all suites
 python tests/run_all.py realm      # Run suites matching "realm"
 ```
 
-- **371 test suites**: 280 Python + 91 JS (`node` must be on `PATH` for JS suites; otherwise they are skipped with a notice).
+- **374 test suites**: 283 Python + 91 JS (`node` must be on `PATH` for JS suites; otherwise they are skipped with a notice).
 - `tests/_mobile_check.py` is a standalone Playwright mobile/desktop layout checker (requires Playwright installed separately) and is not part of `run_all.py`.
 - `tests/_visual_recent.py` is another manual visual check: it spins up a 1480px-wide synthetic "Recent Requests" fixture, verifies failure badge popovers and filter dropdown queries against `/usage/recent`, and saves screenshots to `wb-visual-recent/` in the system temp directory.
 - CI (`.github/workflows/tests.yml`) runs the same command on Ubuntu (Python 3.9 & 3.12) and Windows (Python 3.12). Pushing a `v*` tag also asserts `tag == source version` (exempt for `-ci` dry-run tags).

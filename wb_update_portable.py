@@ -455,7 +455,11 @@ def backup_complete(backup, dir_version=None):
     for rel in saved:
         path = os.path.join(backup, *rel.split("/"))
         try:
-            if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            # Python 包标记文件（如 wb_webgateway/protocols/__init__.py）在源码树里
+            # 本身就是 0 字节，不能因为 size == 0 把正常备份判成不完整（Issue #96）。
+            if not os.path.isfile(path) or (
+                    os.path.getsize(path) == 0
+                    and os.path.basename(path) != "__init__.py"):
                 return False, "备份缺少文件 %s" % rel
         except OSError:
             return False, "备份缺少文件 %s" % rel

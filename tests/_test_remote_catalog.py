@@ -236,15 +236,15 @@ class RemoteCatalogTests(unittest.TestCase):
         P.fetch_remote_product_config = (
             lambda realm: (INTL_IDS, INTL_META) if realm == "intl" else None)
         ids = [m for m, _ in P.fetch_models("intl")]
-        # 顺序由 INTL_UI_ORDER 决定；模型名不在本次 live 目录里的（如
-        # gpt-6.1-sol、kimi-k3.1-pro-highspeed）由内置快照补进来，所以也出现。
+        # 顺序由 INTL_UI_ORDER 决定；不在 UI 顺序表里的 live 模型（如本测试里的 hy3）
+        # 排在已知 UI 顺序模型之后。
         self.assertEqual(ids, [
             "deepseek-v4.1-flash", "deepseek-v4.1-flash-sg", "hy4-preview",
-            "hy3", "gpt-6-astra",
+            "gpt-6-astra",
             "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol",
             "gpt-5.6-terra", "gpt-5.6-luna", "grok-4.7", "gemini-3.8-flash",
             "glm-5.3", "glm-5.3-flash", "kimi-k3.1-pro",
-            "kimi-k3.1-pro-highspeed", "kimi-k3", "minimax-m3.1-flash"])
+            "kimi-k3.1-pro-highspeed", "kimi-k3", "minimax-m3.1-flash", "hy3"])
 
     def test_cn_keeps_the_pinned_free_variant(self):
         # 实时 meta 为准：上游已下线 hy4-preview-f 且 hy4-preview 为收费 (0.29x) 时，如实对外宣告 hy4-preview

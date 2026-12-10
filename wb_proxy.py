@@ -4844,6 +4844,8 @@ def free_model_candidates(realm="intl"):
                 continue
             seen.add(mid)
             out.append(mid)
+        if out:
+            break
     return out
 
 
@@ -14406,7 +14408,6 @@ def is_chat_model(mid):
     return True
 CN_UI_ORDER = [
     "hy4-preview-f",
-    "hy3",
     "deepseek-v4.1-flash",
     "glm-5.3",
     "glm-5.3-flash",
@@ -14424,7 +14425,6 @@ INTL_UI_ORDER = [
     "deepseek-v4.1-flash",
     "deepseek-v4.1-flash-sg",
     "hy4-preview",
-    "hy3",
     "gpt-6-astra",
     "gpt-6.1-sol",
     "gpt-6-sol",
@@ -18544,6 +18544,48 @@ def account_inflight_snapshot():
         return dict(_ACCOUNT_INFLIGHT)
 
 
+# 无业务码 500 的延迟凭证刷新：uid -> 最早可再排队的时刻（epoch 秒）。
+_TOKEN_REFRESH_500_LOCK = threading.Lock()
+_TOKEN_REFRESH_500_PENDING = {}
+
+
+def schedule_500_token_refresh(account, delay=60.0):
+    """无业务码上游 500 后的延迟后台凭证刷新（同账号 5 分钟去重）。
+
+    仅对可刷新 OAuth 账号生效；API Key、缺少 refresh_token 或已确认吊销的账号直接跳过。
+    """
+    if account is None or not getattr(account, "uid", ""):
+        return False
+    if (getattr(account, "is_api_key", False)
+            or getattr(account, "refresh_revoked", False)
+            or not getattr(account, "refresh_token", "")
+            or not callable(getattr(account, "refresh", None))):
+        return False
+    with _TOKEN_REFRESH_500_LOCK:
+        now = time.time()
+        if _TOKEN_REFRESH_500_PENDING.get(account.uid, 0.0) > now:
+            return False
+        _TOKEN_REFRESH_500_PENDING[account.uid] = now + 300.0
+
+    def _do_refresh():
+        try:
+            ok = bool(account.refresh())
+            if ((ok or getattr(account, "refresh_revoked", False))
+                    and callable(getattr(account, "save", None))
+                    and ACCOUNTS_DIR and os.path.isdir(ACCOUNTS_DIR)):
+                account.save(ACCOUNTS_DIR)
+            log("upstream 500 follow-up: token refreshed for %s (ok=%s)"
+                % (account.uid[:8], ok), level="INFO")
+        except Exception as exc:
+            log("upstream 500 follow-up: token refresh failed for %s: %s"
+                % (account.uid[:8], str(exc)[:120]), level="WARN")
+
+    timer = threading.Timer(float(delay), _do_refresh)
+    timer.daemon = True
+    timer.start()
+    return True
+
+
 #: 出口级退避在单次请求里最多睡这么久（见 wb_egress）：退避阶梯可以到十几秒，
 #: 但把一个客户端请求按住十几秒是不可接受的，所以只睡这个上限；共享计数器仍然
 #: 让并发请求一起变慢（这才是「一次短暂的全局退避」）。
@@ -20531,10 +20573,17 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         last_error = exc
                         time.sleep(min(wait, EGRESS_SLEEP_MAX))
                         continue
-                    charge_account(account, "HTTP %d" % exc.code, unknown=False)
-                    log("upstream %s for '%s' (code %s), retrying (fails=%d)"
-                        % (exc.code, model, code if code is not None else "-",
-                           account.fails))
+                    if exc.code == 500 and code is None:
+                        # 上游只给了 HTTP 500、没有业务码：更像会话/凭证在上游临时不可用，
+                        # 不记账号失败、不打冷却；换号继续，并在 60 秒后后台刷新该账号凭证。
+                        log("upstream 500 for '%s' (code -), not charging account; "
+                            "token refresh scheduled in 60s" % model, level="WARN")
+                        schedule_500_token_refresh(account)
+                    else:
+                        charge_account(account, "HTTP %d" % exc.code, unknown=False)
+                        log("upstream %s for '%s' (code %s), retrying (fails=%d)"
+                            % (exc.code, model, code if code is not None else "-",
+                               account.fails))
                     if session_key and POOL:
                         POOL.affinity.demote(session_key, account.uid)
                     last_error = exc
