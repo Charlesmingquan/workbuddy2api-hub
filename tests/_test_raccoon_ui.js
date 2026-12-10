@@ -34,6 +34,9 @@ assert.ok(/id="btnRaccoonPickJson"[^>]*onclick="pickRaccoonImportFiles\(\)"/.tes
   '小浣熊导入弹窗缺少 JSON 文件选择按钮');
 assert.ok(html.includes('id="raccoonCreditsModal"'), '缺少小浣熊积分明细弹窗');
 assert.ok(html.includes('id="setRaccoonEnabled"'), '缺少设置页小浣熊总开关');
+assert.ok(html.includes('id="setRaccoonSoftCooldownMax"'), '缺少设置页小浣熊 429 软冷却上限输入框');
+assert.ok(script.includes('a.model_cooldowns') && script.includes('a.rpm_1m'),
+  '小浣熊账号表缺少模型冷却或 1m RPM 展示');
 assert.ok(html.includes('id="setRaccoonPricingEstimate"'), '缺少设置页小浣熊估价开关');
 assert.ok(html.includes('class="um-raccoon"') || script.includes('um-raccoon'),
   '互备模型表缺少小浣熊列 (um-raccoon)');

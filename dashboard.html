@@ -4278,6 +4278,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '页 · 共': '·',
     '项 · 冷却中': 'items · cooling',
     '预计稍后归来': 'Expected back later',
+    '429 软冷却上限（秒，指数退避封顶）': '429 soft cooldown cap (s, exponential backoff)',
+    '模型级 429 冷却: ': 'Model 429 cooldown: ',
+    '模型冷却(': 'Model cooling (',
     '预算 ≈ ': 'budget ≈ ',
     // 剩余用量（batch 2）：分段记账、按模型总剩余、未参与标记。
     '撞线后窗口记账在撞线时刻截断，恢复时刻起的新窗口重新记账（旧窗口用量不计入本窗口的已用；两段相加的总量看「各账号用量透视与模型消耗分布」）。按模型的总剩余 = 可用组的剩余之和，冷却/用完的组记 0、不拉低别的组。昨天或今天没消耗过的模型不参与统计（预算样本仍保留并标「未参与」）。':
@@ -4723,6 +4726,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "导入完成：新增 ": "匯入完成：新增 ",
     "导入账号": "匯入帳號",
     "导入小浣熊账号": "匯入小浣熊帳號",
+    "429 软冷却上限（秒，指数退避封顶）": "429 軟冷卻上限（秒，指數退避封頂）",
+    "模型级 429 冷却: ": "模型級 429 冷卻: ",
+    "模型冷却(": "模型冷卻(",
     "方式 1：导入 JSON 文件（支持多选）": "方式 1：匯入 JSON 檔案（支援多選）",
     "选择 JSON 文件并导入": "選擇 JSON 檔案並匯入",
     "批量选择时会先校验全部文件，全部通过后再统一预览和导入。": "批次選擇時會先校驗全部檔案，全部通過後再統一預覽和匯入。",
@@ -11172,7 +11178,7 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
         </label>
         <div class="tw-field tw-field-sm">
           <div class="tw-field-label">单账号并发</div>
-          <input id="setRaccoonMaxConcurrent" type="number" min="1" max="50" value="5" class="tw-control tw-control-compact">
+          <input id="setRaccoonMaxConcurrent" type="number" min="1" max="10" value="2" class="tw-control tw-control-compact">
         </div>
         <div class="tw-field tw-field-sm">
           <div class="tw-field-label">管理超时（秒）</div>
@@ -11201,6 +11207,11 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
         <div>
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">429 软冷却（秒，0 = 不冷却）</div>
           <input id="setRaccoonSoftCooldown" type="number" min="0" max="3600" step="any"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">429 软冷却上限（秒，指数退避封顶）</div>
+          <input id="setRaccoonSoftCooldownMax" type="number" min="0" max="86400" step="any"
                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div>
@@ -13928,7 +13939,8 @@ function renderCodeartsAccounts(r){
             : ''))
       : "—";
     const conc = (a.active_concurrent != null ? a.active_concurrent : 0)
-      + "/" + (a.max_concurrent != null ? a.max_concurrent : "—");
+      + "/" + (a.max_concurrent != null ? a.max_concurrent : "—")
+      + (a.rpm_1m > 0 ? '<div style="font-size:11px;color:var(--dim)">1m: ' + a.rpm_1m + '次</div>' : '');
     let checkin = "—";
     if(a.checkin && a.checkin.ok) checkin = "已签到";
     else if(a.checkin && a.checkin.message) checkin = escapeHtml(a.checkin.message);
@@ -14411,6 +14423,11 @@ function renderRaccoonAccounts(r){
     if(a.disabled) status = '<span class="badge bad mini">已停用</span>';
     else if(a.needs_relogin) status = '<span class="badge bad mini">需重新登录</span>';
     else if(a.cooling) status = '<span class="badge warn mini">冷却中</span>';
+    const mcKeys = a.model_cooldowns ? Object.keys(a.model_cooldowns) : [];
+    if(!a.disabled && !a.needs_relogin && !a.cooling && mcKeys.length){
+      const mcTip = mcKeys.map(k => k + ' ' + a.model_cooldowns[k] + 's').join(', ');
+      status += ' <span class="badge warn mini" title="模型级 429 冷却: ' + escapeHtml(mcTip) + '">模型冷却(' + mcKeys.length + ')</span>';
+    }
     if(a.session_capped) status += ' <span class="badge warn mini" title="IAM 30天会话上限">会话到顶</span>';
     const token = escapeHtml((a.token_remaining || "—") + (a.expires_at ? " · " + a.expires_at : ""));
     const devLine = a.device_bound === 'bound'
@@ -14427,7 +14444,8 @@ function renderRaccoonAccounts(r){
             : ''))
       : "—";
     const conc = (a.active_concurrent != null ? a.active_concurrent : 0)
-      + "/" + (a.max_concurrent != null ? a.max_concurrent : "—");
+      + "/" + (a.max_concurrent != null ? a.max_concurrent : "—")
+      + (a.rpm_1m > 0 ? '<div style="font-size:11px;color:var(--dim)">1m: ' + a.rpm_1m + '次</div>' : '');
     let checkin = "—";
     if(a.checkin && a.checkin.ok) checkin = "已签到";
     else if(a.checkin && a.checkin.message) checkin = escapeHtml(a.checkin.message);
@@ -14850,13 +14868,14 @@ function renderRaccoonSettings(cfg){
     if(!el) return;
     el.value = (value === 0 || value) ? value : fallback;
   };
-  num("setRaccoonMaxConcurrent", cfg.max_concurrent, 5);
+  num("setRaccoonMaxConcurrent", cfg.max_concurrent, 2);
   num("setRaccoonTimeout", cfg.timeout_seconds, 30);
   num("setRaccoonStreamTimeout", cfg.stream_timeout_seconds, 600);
   num("setRaccoonImageTimeout", cfg.image_timeout_seconds, 300);
   num("setRaccoonModelsTtl", cfg.models_ttl_seconds, 600);
   num("setRaccoonMinOutputTokens", cfg.min_output_tokens, 2048);
   num("setRaccoonSoftCooldown", cfg.soft_cooldown_seconds, 60);
+  num("setRaccoonSoftCooldownMax", cfg.soft_cooldown_max_seconds, 600);
   num("setRaccoonErrCooldown", cfg.err_cooldown_seconds, 600);
   num("setRaccoonErrThreshold", cfg.err_threshold, 3);
   num("setRaccoonCreditCooldown", cfg.credit_cooldown_seconds, 43200);
@@ -14896,7 +14915,7 @@ async function saveRaccoonSettings(btn){
     images_enabled: !!(document.getElementById("setRaccoonImagesEnabled") || {}).checked,
     include_upstream_hidden: !!(document.getElementById("setRaccoonIncludeHidden") || {}).checked,
     strip_temperature: !!(document.getElementById("setRaccoonStripTemp") || {}).checked,
-    max_concurrent: parseInt(val("setRaccoonMaxConcurrent"), 10) || 5,
+    max_concurrent: parseInt(val("setRaccoonMaxConcurrent"), 10) || 2,
     timeout_seconds: parseFloat(val("setRaccoonTimeout")) || 30,
     stream_timeout_seconds: parseFloat(val("setRaccoonStreamTimeout")) || 600,
     image_timeout_seconds: parseFloat(val("setRaccoonImageTimeout")) || 300,
@@ -14906,6 +14925,7 @@ async function saveRaccoonSettings(btn){
     callback_base: String(val("setRaccoonCallbackBase") || "").trim(),
     client_dirs: clientDirs,
     soft_cooldown_seconds: num("setRaccoonSoftCooldown", 60),
+    soft_cooldown_max_seconds: num("setRaccoonSoftCooldownMax", 600),
     err_cooldown_seconds: num("setRaccoonErrCooldown", 600),
     err_threshold: num("setRaccoonErrThreshold", 3),
     credit_cooldown_seconds: num("setRaccoonCreditCooldown", 43200),

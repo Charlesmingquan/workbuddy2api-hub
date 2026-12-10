@@ -97,6 +97,12 @@ CATALOG_TTL = 600.0
 OAUTH_TTL = 600.0
 BUSY_WAIT_SECONDS = 10.0
 SOFT_COOLDOWN = 60.0
+SOFT_COOLDOWN_MAX = 600.0
+RATE_ERR_CAP = 6
+RATE_WINDOW_SECONDS = 60.0
+RATE_PENALTY_WINDOW = 600.0
+RATE_RETRY_BACKOFF_BASE = 0.25
+RATE_RETRY_BACKOFF_MAX = 2.0
 ERR_THRESHOLD = 3
 ERR_COOLDOWN = 600.0
 CREDIT_COOLDOWN = 43200.0
@@ -114,7 +120,7 @@ DEFAULTS = {
     "stream_timeout_seconds": 600.0,
     "image_timeout_seconds": 300.0,
     "models_ttl_seconds": CATALOG_TTL,
-    "max_concurrent": 5,
+    "max_concurrent": 2,
     "busy_wait_seconds": BUSY_WAIT_SECONDS,
     "client_version": DEFAULT_CLIENT_VERSION,
     "min_output_tokens": 2048,
@@ -125,6 +131,7 @@ DEFAULTS = {
     "callback_base": "",
     "client_dirs": [],
     "soft_cooldown_seconds": SOFT_COOLDOWN,
+    "soft_cooldown_max_seconds": SOFT_COOLDOWN_MAX,
     "err_cooldown_seconds": ERR_COOLDOWN,
     "err_threshold": ERR_THRESHOLD,
     "credit_cooldown_seconds": CREDIT_COOLDOWN,
@@ -442,6 +449,9 @@ def _normalize_config(raw, accounts_dir):
         "soft_cooldown_seconds": _positive_float(
             raw.get("soft_cooldown_seconds"),
             DEFAULTS["soft_cooldown_seconds"], 0.0, 3600.0),
+        "soft_cooldown_max_seconds": _positive_float(
+            raw.get("soft_cooldown_max_seconds"),
+            DEFAULTS["soft_cooldown_max_seconds"], 0.0, 86400.0),
         "err_cooldown_seconds": _positive_float(
             raw.get("err_cooldown_seconds"),
             DEFAULTS["err_cooldown_seconds"], 0.0, 86400.0),
@@ -674,8 +684,12 @@ class RaccoonAccount(object):
         self.err_count = 0
         self.last_error = ""
         self.active_concurrent = 0
-        self.max_concurrent = pool.config.get("max_concurrent", 5)
+        self.max_concurrent = pool.config.get("max_concurrent", 2)
         self.last_used = 0.0
+        self.rate_err_count = 0
+        self.recent_requests = []
+        self.recent_429s = []
+        self.model_cool_until = {}
         self.models = []
         self.model_unusable = {}
         self.models_fetched_at = 0.0
@@ -814,12 +828,86 @@ class RaccoonAccount(object):
         mid = str(model or "").strip().lower()
         if not mid:
             return True
+        now = time.time() if now is None else now
+        with self._lock:
+            until = self.model_cool_until.get(mid)
+            if until is not None:
+                if now < float(until):
+                    return False
+                self.model_cool_until.pop(mid, None)
         entry = self.model_unusable.get(mid)
         if not entry:
             return True
-        now = time.time() if now is None else now
         ttl = float(self.pool.config.get("model_unusable_ttl_seconds", 1800.0))
         return (now - float(entry[1])) >= ttl
+
+    def record_request(self, now=None):
+        now = time.time() if now is None else float(now)
+        cutoff = now - RATE_WINDOW_SECONDS
+        with self._lock:
+            self.recent_requests = [ts for ts in self.recent_requests if ts >= cutoff]
+            self.recent_requests.append(now)
+
+    def recent_request_count(self, now=None):
+        now = time.time() if now is None else float(now)
+        cutoff = now - RATE_WINDOW_SECONDS
+        with self._lock:
+            self.recent_requests = [ts for ts in self.recent_requests if ts >= cutoff]
+            return len(self.recent_requests)
+
+    def record_429(self, now=None):
+        now = time.time() if now is None else float(now)
+        cutoff = now - RATE_PENALTY_WINDOW
+        with self._lock:
+            self.recent_429s = [ts for ts in self.recent_429s if ts >= cutoff]
+            self.recent_429s.append(now)
+
+    def recent_429_count(self, now=None):
+        now = time.time() if now is None else float(now)
+        cutoff = now - RATE_PENALTY_WINDOW
+        with self._lock:
+            self.recent_429s = [ts for ts in self.recent_429s if ts >= cutoff]
+            return len(self.recent_429s)
+
+    def available_credits(self):
+        with self._lock:
+            raw = self.auth.get("credit")
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+
+    def set_model_cooldown(self, model, delay, now=None):
+        mid = str(model or "").strip().lower()
+        if not mid or delay <= 0:
+            return
+        now = time.time() if now is None else float(now)
+        with self._lock:
+            self.model_cool_until[mid] = max(
+                float(self.model_cool_until.get(mid, 0.0)), now + float(delay))
+
+    def clear_model_cooldown(self, model=None):
+        with self._lock:
+            if model:
+                self.model_cool_until.pop(str(model).strip().lower(), None)
+            else:
+                self.model_cool_until.clear()
+
+    def active_model_cooldowns(self, now=None):
+        now = time.time() if now is None else float(now)
+        out = {}
+        with self._lock:
+            expired = []
+            for mid, until in self.model_cool_until.items():
+                if now < float(until):
+                    out[mid] = max(1, int(round(float(until) - now)))
+                else:
+                    expired.append(mid)
+            for mid in expired:
+                self.model_cool_until.pop(mid, None)
+        return out
 
     def mark_model_unusable(self, model, reason):
         mid = str(model or "").strip().lower()
@@ -875,6 +963,10 @@ class RaccoonAccount(object):
             "until": (wb_time.strftime("%Y-%m-%dT%H:%M:%S", wb_time.localtime(self.cool_until))
                       if cooling else ""),
             "err_count": self.err_count,
+            "rate_err_count": self.rate_err_count,
+            "rpm_1m": self.recent_request_count(now),
+            "recent_429": self.recent_429_count(now),
+            "model_cooldowns": self.active_model_cooldowns(now),
             "reason": reason,
             "last_error": self.last_error,
             "active_concurrent": self.active_concurrent,
@@ -1099,7 +1191,11 @@ class RaccoonPool(object):
         acct.cool_until = 0.0
         acct.err_count = 0
         acct.auth_err_count = 0
+        acct.rate_err_count = 0
         acct.last_error = ""
+        with acct._lock:
+            acct.recent_429s = []
+        acct.clear_model_cooldown()
         self.save_state()
         return True
 
@@ -1153,7 +1249,26 @@ class RaccoonPool(object):
         pool = capable or candidates
         if not pool:
             return None
-        pool.sort(key=lambda a: (a.active_concurrent, a.last_used or 0.0, a.uid))
+        known_credits = [
+            c for c in (a.available_credits() for a in pool)
+            if c is not None and c > 0.0
+        ]
+        avg_credit = (sum(known_credits) / float(len(known_credits))) if known_credits else 0.0
+
+        def _dispatch_key(a):
+            active_ratio = a.active_concurrent / float(max(1, a.max_concurrent))
+            cred = a.available_credits()
+            zero_credit = 1 if (cred is not None and cred <= 0.0) else 0
+            r429 = a.recent_429_count(now)
+            rpm = a.recent_request_count(now)
+            if cred is not None and cred > 0.0 and avg_credit > 0.0:
+                weight = max(0.5, min(2.0, cred / avg_credit))
+            else:
+                weight = 1.0
+            weighted_rpm = round((rpm + 1.0) / weight, 4)
+            return (active_ratio, zero_credit, r429, weighted_rpm, a.last_used or 0.0, a.uid)
+
+        pool.sort(key=_dispatch_key)
         return pool[0]
 
     def acquire(self, acct):
@@ -1161,7 +1276,9 @@ class RaccoonPool(object):
             if acct.active_concurrent >= acct.max_concurrent:
                 return False
             acct.active_concurrent += 1
-            acct.last_used = time.time()
+            now = time.time()
+            acct.last_used = now
+            acct.record_request(now)
             return True
 
     def release(self, acct):
@@ -1191,12 +1308,19 @@ class RaccoonPool(object):
             and a.active_concurrent >= a.max_concurrent
         ]
 
-    def note_success(self, acct):
-        if acct.err_count or acct.cool_until or acct.last_error or acct.auth_err_count:
+    def note_success(self, acct, model=""):
+        changed = False
+        if (acct.err_count or acct.cool_until or acct.last_error
+                or acct.auth_err_count or acct.rate_err_count):
             acct.err_count = 0
             acct.auth_err_count = 0
+            acct.rate_err_count = 0
             acct.cool_until = 0.0
             acct.last_error = ""
+            changed = True
+        if model:
+            acct.clear_model_cooldown(model)
+        if changed:
             self.save_state()
 
     def note_auth_failure(self, acct, message):
@@ -1233,6 +1357,28 @@ class RaccoonPool(object):
                 if delay > 0:
                     acct.cool_until = time.time() + delay
         self.save_state()
+
+    def note_rate_limit(self, acct, message, model=""):
+        now = time.time()
+        acct.last_error = str(message or "")[:200]
+        acct.rate_err_count = min(acct.rate_err_count + 1, RATE_ERR_CAP)
+        acct.record_429(now)
+        base = float(self.config.get("soft_cooldown_seconds", SOFT_COOLDOWN))
+        cap = max(base, float(self.config.get("soft_cooldown_max_seconds", SOFT_COOLDOWN_MAX)))
+        delay = 0.0
+        if base > 0.0:
+            raw = min(cap, base * (2 ** (acct.rate_err_count - 1)))
+            delay = min(cap, raw * random.uniform(0.85, 1.15))
+        mid = str(model or "").strip().lower()
+        if delay > 0.0:
+            if mid and acct.rate_err_count == 1:
+                acct.set_model_cooldown(mid, delay, now=now)
+            else:
+                acct.cool_until = max(acct.cool_until, now + delay)
+                if mid:
+                    acct.set_model_cooldown(mid, delay, now=now)
+        self.save_state()
+        return delay
 
 
 def pool_for(accounts_dir, trigger_auto=True):
@@ -2711,6 +2857,7 @@ class RaccoonStream(object):
         self.pool = pool
         self._wb_billed_model = model
         self._done = False
+        self._closed = False
         self._finish_sent = False
         self._usage = None
         self._created = int(time.time())
@@ -2723,6 +2870,9 @@ class RaccoonStream(object):
         return False
 
     def close(self):
+        if self._closed:
+            return
+        self._closed = True
         try:
             self.raw.close()
         except Exception:
@@ -2939,6 +3089,15 @@ def _client_chat_once(acct, body, cfg, requested_model, turn_title=""):
     return RaccoonStream(_ReplayRaw(peeked, resp), requested_model, acct, acct.pool)
 
 
+def _rate_retry_backoff(attempt):
+    base = min(RATE_RETRY_BACKOFF_MAX,
+               RATE_RETRY_BACKOFF_BASE * (2 ** min(max(0, int(attempt) - 1), 3)))
+    delay = base * random.uniform(0.8, 1.2)
+    if delay > 0.0:
+        time.sleep(delay)
+    return delay
+
+
 def open_chat(config, body, session_key=None, allowed_accounts=None, turn_title=""):
     pool = pool_for(config["accounts_dir"])
     requested_model = str(body.get("model") or DEFAULT_MODEL)
@@ -2948,6 +3107,7 @@ def open_chat(config, body, session_key=None, allowed_accounts=None, turn_title=
     wait_deadline = time.time() + wait_budget
     max_rounds = max(3, len(pool.accounts) + 1)
     rounds = 0
+    rate_retries = 0
     while rounds < max_rounds:
         acct = pool.pick(model=requested_model, session_key=session_key,
                          exclude=exclude, allowed_accounts=allowed_accounts)
@@ -2973,7 +3133,7 @@ def open_chat(config, body, session_key=None, allowed_accounts=None, turn_title=
                 try:
                     stream = _client_chat_once(
                         acct, req_body, config, requested_model, turn_title=turn_title)
-                    pool.note_success(acct)
+                    pool.note_success(acct, model=requested_model)
                     acct.mark_model_usable(requested_model)
                     if session_key:
                         pool.bind_session(session_key, acct.uid)
@@ -3003,15 +3163,20 @@ def open_chat(config, body, session_key=None, allowed_accounts=None, turn_title=
             exclude.add(acct.uid)
             last_error = exc
         except RaccoonBusy as exc:
+            pool.note_rate_limit(acct, str(exc), model=requested_model)
             pool.release(acct)
             exclude.add(acct.uid)
             last_error = exc
+            rate_retries += 1
+            if rounds < max_rounds and len(exclude) < len(pool.accounts):
+                _rate_retry_backoff(rate_retries)
         except RaccoonUpstreamError as exc:
+            is_rate = exc.code != "CREDIT_EXHAUSTED" and exc.status == 429
             if exc.code == "CREDIT_EXHAUSTED":
                 cooldown = float(config.get("credit_cooldown_seconds", CREDIT_COOLDOWN))
                 pool.note_error(acct, str(exc), soft=True, cooldown=cooldown)
-            elif exc.status == 429:
-                pool.note_error(acct, str(exc), soft=True)
+            elif is_rate:
+                pool.note_rate_limit(acct, str(exc), model=requested_model)
             elif exc.code == "EMPTY_STREAM":
                 acct.last_error = str(exc)[:200]
             else:
@@ -3019,6 +3184,10 @@ def open_chat(config, body, session_key=None, allowed_accounts=None, turn_title=
             pool.release(acct)
             exclude.add(acct.uid)
             last_error = exc
+            if is_rate:
+                rate_retries += 1
+                if rounds < max_rounds and len(exclude) < len(pool.accounts):
+                    _rate_retry_backoff(rate_retries)
         except RaccoonUnavailable as exc:
             acct.last_error = str(exc)[:200]
             pool.release(acct)
@@ -3159,6 +3328,7 @@ def _post_image(config, path, raw_body, content_type, turn_title="", allowed_acc
     exclude = set()
     last_error = None
     timeout = float(config.get("image_timeout_seconds", 300.0))
+    rate_retries = 0
     for _ in range(max(3, len(pool.accounts) + 1)):
         acct = pool.pick(model=IMAGE_MODEL_ID, exclude=exclude, allowed_accounts=allowed_accounts)
         if acct is None:
@@ -3183,7 +3353,8 @@ def _post_image(config, path, raw_body, content_type, turn_title="", allowed_acc
             parsed = json.loads(text)
             if not isinstance(parsed, dict):
                 raise RaccoonServerError("小浣熊生图返回非 JSON 对象", status=502)
-            pool.note_success(acct)
+            pool.note_success(acct, model=IMAGE_MODEL_ID)
+            pool.release(acct)
             return parsed, acct
         except RaccoonBadRequest:
             pool.release(acct)
@@ -3193,17 +3364,30 @@ def _post_image(config, path, raw_body, content_type, turn_title="", allowed_acc
             pool.release(acct)
             exclude.add(acct.uid)
             last_error = exc
+        except RaccoonBusy as exc:
+            pool.note_rate_limit(acct, str(exc), model=IMAGE_MODEL_ID)
+            pool.release(acct)
+            exclude.add(acct.uid)
+            last_error = exc
+            rate_retries += 1
+            if len(exclude) < len(pool.accounts):
+                _rate_retry_backoff(rate_retries)
         except RaccoonUpstreamError as exc:
+            is_rate = exc.code != "CREDIT_EXHAUSTED" and exc.status == 429
             if exc.code == "CREDIT_EXHAUSTED":
                 pool.note_error(acct, str(exc), soft=True,
                                 cooldown=float(config.get("credit_cooldown_seconds", CREDIT_COOLDOWN)))
-            elif exc.status == 429:
-                pool.note_error(acct, str(exc), soft=True)
+            elif is_rate:
+                pool.note_rate_limit(acct, str(exc), model=IMAGE_MODEL_ID)
             else:
                 pool.note_error(acct, str(exc))
             pool.release(acct)
             exclude.add(acct.uid)
             last_error = exc
+            if is_rate:
+                rate_retries += 1
+                if len(exclude) < len(pool.accounts):
+                    _rate_retry_backoff(rate_retries)
         except RaccoonError as exc:
             pool.note_error(acct, str(exc))
             pool.release(acct)

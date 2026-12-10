@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -53,6 +54,8 @@ class RaccoonNativeTests(unittest.TestCase):
     def test_01_default_config_and_save(self):
         cfg = R.load_config(self.accounts_dir)
         self.assertFalse(cfg["enabled"])
+        self.assertEqual(cfg["max_concurrent"], 2)
+        self.assertEqual(cfg["soft_cooldown_max_seconds"], 600.0)
         self.assertFalse(R.configured(self.accounts_dir))
 
         saved = R.save_config(self.accounts_dir, {
@@ -60,11 +63,13 @@ class RaccoonNativeTests(unittest.TestCase):
             "max_concurrent": 3,
             "min_output_tokens": 1024,
             "soft_cooldown_seconds": 0,
+            "soft_cooldown_max_seconds": 900,
         })
         self.assertTrue(saved["enabled"])
         self.assertEqual(saved["max_concurrent"], 3)
         self.assertEqual(saved["min_output_tokens"], 1024)
         self.assertEqual(saved["soft_cooldown_seconds"], 0.0)
+        self.assertEqual(saved["soft_cooldown_max_seconds"], 900.0)
         self.assertTrue(R.configured(self.accounts_dir))
 
         masked = R.masked_config(self.accounts_dir)
@@ -418,6 +423,102 @@ class RaccoonNativeTests(unittest.TestCase):
         rem = R.remove(cfg, "10086")
         self.assertTrue(rem["ok"])
         self.assertIsNone(pool.get("10086"))
+
+    def test_10_dynamic_distribution_and_429_backoff(self):
+        from unittest import mock
+
+        cfg = R.save_config(self.accounts_dir, {
+            "enabled": True,
+            "max_concurrent": 2,
+            "soft_cooldown_seconds": 10.0,
+            "soft_cooldown_max_seconds": 30.0,
+        })
+        for uid, credit in (("u-high", 1000.0), ("u-low", 200.0), ("u-zero", 0.0)):
+            R.import_credentials(cfg, {
+                "uid": uid,
+                "access_token": make_jwt(uid, exp_offset=7200),
+                "refresh_token": "rt-" + uid,
+                "credit": credit,
+            })
+        pool = R.pool_for(self.accounts_dir, trigger_auto=False)
+        a_high = pool.get("u-high")
+        a_low = pool.get("u-low")
+        a_zero = pool.get("u-zero")
+        a_high.auth["credit"] = 1000.0
+        a_low.auth["credit"] = 200.0
+        a_zero.auth["credit"] = 0.0
+
+        # 1) Sticky Affinity 必须保持原样：即使 u-low 积分远低于 u-high，绑定后优先走 u-low
+        pool.bind_session("sess-sticky", "u-low")
+        self.assertIs(pool.pick(model="Raccoon-Work", session_key="sess-sticky"), a_low)
+
+        # 2) 动态权重分布：高积分优先，随着 1 分钟请求次数增多动态分流，0 积分垫底
+        picked_first = pool.pick(model="Raccoon-Work")
+        self.assertIs(picked_first, a_high)
+        counts = {"u-high": 0, "u-low": 0, "u-zero": 0}
+        for _ in range(10):
+            acct = pool.pick(model="Raccoon-Work")
+            self.assertTrue(pool.acquire(acct))
+            counts[acct.uid] += 1
+            pool.release(acct)
+        self.assertGreater(counts["u-high"], counts["u-low"])
+        self.assertGreater(counts["u-low"], 0)
+        self.assertEqual(counts["u-zero"], 0)
+
+        # 3) 首次 429 只冷却当前模型；连续二次 429 指数升级到整号冷却并封顶
+        with mock.patch("wb_raccoon.random.uniform", return_value=1.0):
+            d1 = pool.note_rate_limit(a_high, "HTTP 429", model="Raccoon-Work")
+        self.assertAlmostEqual(d1, 10.0, places=3)
+        self.assertTrue(a_high.healthy())
+        self.assertFalse(a_high.model_usable("Raccoon-Work"))
+        self.assertTrue(a_high.model_usable("GLM-5.3"))
+
+        with mock.patch("wb_raccoon.random.uniform", return_value=1.0):
+            d2 = pool.note_rate_limit(a_high, "HTTP 429", model="GLM-5.3")
+            d3 = pool.note_rate_limit(a_high, "HTTP 429", model="GLM-5.3")
+        self.assertAlmostEqual(d2, 20.0, places=3)
+        self.assertAlmostEqual(d3, 30.0, places=3)
+        self.assertFalse(a_high.healthy())
+
+        # 4) 冷却到期后 anti-ping-pong：即使 u-high 的 last_used 更旧，干净账号 u-low 仍优先
+        a_high.cool_until = 0.0
+        a_high.clear_model_cooldown()
+        a_high.last_used = 1.0
+        a_low.last_used = time.time()
+        self.assertIs(pool.pick(model="Raccoon-Work"), a_low)
+
+        # 5) view() 暴露 1m RPM、近期 429 与模型冷却映射
+        v_high = a_high.view()
+        self.assertGreater(v_high["rpm_1m"], 0)
+        self.assertGreater(v_high["recent_429"], 0)
+        self.assertEqual(v_high["model_cooldowns"], {})
+
+        # 6) open_chat 遇到 429 换号前短退避，并能顺延到下一个健康账号成功返回
+        pool.clear_cooldown("u-high")
+        pool.clear_cooldown("u-low")
+        pool.clear_cooldown("u-zero")
+        a_low.auth["credit"] = 1000.0
+        a_high.auth["credit"] = 1000.0
+        calls = []
+
+        def fake_chat_once(acct, body, c, requested_model, turn_title=""):
+            calls.append(acct.uid)
+            if len(calls) == 1:
+                raise R.RaccoonUpstreamError("HTTP 429 rate limit", status=429, code="RATE_LIMIT")
+            return types.SimpleNamespace(close=lambda: None)
+
+        sleeps = []
+        with mock.patch.object(R, "_ensure_token"), \
+                mock.patch.object(R, "_client_chat_once", side_effect=fake_chat_once), \
+                mock.patch("wb_raccoon.time.sleep", side_effect=sleeps.append):
+            _stream, used_acct, _m = R.open_chat(
+                cfg, {"model": "Raccoon-Work", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(calls[0], calls[1])
+        self.assertEqual(len(sleeps), 1)
+        self.assertGreater(sleeps[0], 0.0)
+        self.assertLessEqual(sleeps[0], 2.5)
+        pool.release(used_acct)
 
 
 if __name__ == "__main__":
