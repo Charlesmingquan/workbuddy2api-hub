@@ -37,4 +37,18 @@ assert.ok(/menu\.addEventListener\('click'[\s\S]{0,400}switchViewRealm\(item\.ge
   '视图下拉点击应调用 switchViewRealm');
 assert.ok(html.includes("'视图': 'View'"), 'DICT 缺少「视图」英文词条');
 
+const pageAccountsStart = html.indexOf('<div id="pageAccounts"');
+const pageAccountsEnd = html.indexOf('</div><!-- /pageAccounts -->', pageAccountsStart);
+assert.ok(pageAccountsStart > 0 && pageAccountsEnd > pageAccountsStart, '找不到 #pageAccounts');
+const pageAccountsHtml = html.slice(pageAccountsStart, pageAccountsEnd);
+const nextAccountsSwitchAt = pageAccountsHtml.indexOf('id="nextAccountsRealmSwitch"');
+assert.ok(nextAccountsSwitchAt > 0, '账号页缺少新版 #nextAccountsRealmSwitch 分段开关');
+const nextAccountsSwitchBlock = pageAccountsHtml.slice(
+  nextAccountsSwitchAt, pageAccountsHtml.indexOf('</div>', nextAccountsSwitchAt));
+for(const realm of ['intl', 'cn', 'codearts', 'raccoon']){
+  assert.ok(new RegExp('data-realm="' + realm + '"[^>]*onclick="switchViewRealm\\(\'' + realm + '\'\\)"')
+              .test(nextAccountsSwitchBlock),
+    '账号页 #nextAccountsRealmSwitch 缺少 ' + realm + ' 切换按钮');
+}
+
 console.log('header view switch assertions passed');

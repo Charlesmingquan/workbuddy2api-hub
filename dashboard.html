@@ -3190,6 +3190,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '导入失败:': 'Import failed:',
     '导入完成：新增': 'Import finished: added',
     '导入账号': 'Import accounts',
+    '导入小浣熊账号': 'Import Raccoon accounts',
+    '方式 1：导入 JSON 文件（支持多选）': 'Option 1: Import JSON files (multi-select)',
+    '选择 JSON 文件并导入': 'Choose JSON files & import',
     '批量选择时会先校验全部文件，全部通过后再统一预览和导入。': 'For a multi-file import, every file is validated first and only then previewed and imported together.',
     '打开文件': 'Open file',
     '粘贴 JSON': 'Paste JSON',
@@ -4719,6 +4722,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "导入完成：新增": "匯入完成：新增",
     "导入完成：新增 ": "匯入完成：新增 ",
     "导入账号": "匯入帳號",
+    "导入小浣熊账号": "匯入小浣熊帳號",
+    "方式 1：导入 JSON 文件（支持多选）": "方式 1：匯入 JSON 檔案（支援多選）",
+    "选择 JSON 文件并导入": "選擇 JSON 檔案並匯入",
     "批量选择时会先校验全部文件，全部通过后再统一预览和导入。": "批次選擇時會先校驗全部檔案，全部通過後再統一預覽和匯入。",
     "打开文件": "開啟檔案",
     "粘贴 JSON": "貼上 JSON",
@@ -6317,7 +6323,7 @@ html[data-ui="next"] .next-more-danger:hover{background:var(--bad-soft);color:va
   html[data-ui="next"] #pageAnalytics .kpis{grid-template-columns:1fr!important}
 }
 
-html:not([data-ui="next"]) #nextSidebar, html:not([data-ui="next"]) #nextTopbar, html:not([data-ui="next"]) #nextBottomNav, html:not([data-ui="next"]) #nextMoreSheet, html:not([data-ui="next"]) #nextSidebarBackdrop, html:not([data-ui="next"]) .next-page-intro {display:none!important}
+html:not([data-ui="next"]) #nextSidebar, html:not([data-ui="next"]) #nextTopbar, html:not([data-ui="next"]) #nextBottomNav, html:not([data-ui="next"]) #nextMoreSheet, html:not([data-ui="next"]) #nextSidebarBackdrop, html:not([data-ui="next"]) .next-page-intro, html:not([data-ui="next"]) #nextAccountsRealmSwitch {display:none!important}
 html[data-ui="next"] .console-shell {display:contents!important}
 html[data-ui="next"] .console-sidebar, html[data-ui="next"] .console-scrim, html[data-ui="next"] .console-contextbar, html[data-ui="next"] #consoleLayoutOption {display:none!important}
 html[data-ui="next"] [data-next-tab][hidden] {display:none!important}
@@ -6547,7 +6553,8 @@ html[data-ui="next"] :is(#pageOverview,#pageGateway,#pageApi,#pageAnalytics,
 html[data-ui="next"] #nextSidebar > .next-nav-label{
   display:none !important;
 }
-html[data-ui="next"] #pageGateway .next-gateway-head{
+html[data-ui="next"] #pageGateway .next-gateway-head,
+html[data-ui="next"] #pageAccounts #accountsHeader{
   align-items:flex-start;
   justify-content:flex-start;
   margin-bottom:16px;
@@ -10008,7 +10015,13 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
       <h2 class="tw-page-title">账号</h2>
       <div class="tw-page-desc">管理账号池：添加/导入/导出、启用停用、凭证与积分刷新与代理出口绑定。</div>
     </div>
-    <!-- 版本视图切换已迁移至顶栏「视图」下拉，与网关页出口卡片共用 VIEW_REALM。 -->
+    <div class="next-realm-switch" id="nextAccountsRealmSwitch" role="group" aria-label="版本视图">
+      <button type="button" data-realm="intl" onclick="switchViewRealm('intl')" aria-pressed="false">国际版</button>
+      <button type="button" data-realm="cn" onclick="switchViewRealm('cn')" aria-pressed="false">国内版</button>
+      <button type="button" data-realm="codearts" id="nextAccountsRealmCodearts" onclick="switchViewRealm('codearts')" aria-pressed="false" hidden style="display:none">CodeArts</button>
+      <button type="button" data-realm="raccoon" id="nextAccountsRealmRaccoon" onclick="switchViewRealm('raccoon')" aria-pressed="false" hidden style="display:none">小浣熊</button>
+    </div>
+    <!-- 传统布局版本视图切换位于顶栏「视图」下拉，新版布局使用上方分段开关，均共用 VIEW_REALM。 -->
   </div>
   <!-- 拆分模式下账号区块的落点（页头之后、原顺序）；合并模式搬走之后这里就空着 -->
   <span id="accountsHomeAnchor" hidden></span>
@@ -10043,7 +10056,8 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
       <div class="legend" style="margin:0">账号、token 续期、模型发现、冷却、生图与签到都由本进程直接完成。</div>
     </div>
     <div class="toolbar">
-      <button onclick="openRaccoonLoginModal()">+ 添加账号 / 导入</button>
+      <button onclick="openRaccoonLoginModal()">+ 添加账号 (OAuth)</button>
+      <button class="sec" id="btnRaccoonImport" onclick="openRaccoonImportModal()">导入账号</button>
       <button class="sec" onclick="raccoonCheckinAll(this)">全员签到</button>
       <button class="sec" onclick="refreshRaccoonCredits(this)">刷新积分</button>
       <button class="sec" onclick="raccoonKeepalive(this)">保活</button>
@@ -12883,10 +12897,10 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
     </div>
     <div class="modal-bd" style="overflow-y:auto;flex:1">
       <div style="font-size:12px;color:var(--dim);margin-bottom:10px">
-        支持浏览器 OAuth 登录、本机桌面客户端 <code>auth.json</code> 扫描导入，以及直接粘贴回调 URL / JSON / JWT Token。
+        通过浏览器完成商汤小浣熊 OAuth 授权；如果浏览器与网关不在同一台机器，可把回调地址粘回下方中转。如需导入 JSON 文件、桌面端凭据或 Token，请点「导入账号」。
       </div>
-      <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:12px">
-        <div style="font-size:12px;font-weight:600;margin-bottom:6px">方式 1：浏览器 OAuth 授权</div>
+      <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+        <div style="font-size:12px;font-weight:600;margin-bottom:6px">浏览器 OAuth 授权</div>
         <div id="raccoonOauthUrl" class="mono" style="word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:36px;font-size:11px"></div>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
           <button onclick="startRaccoonOAuth()">发起 / 刷新授权</button>
@@ -12898,6 +12912,31 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
           <input id="raccoonOauthCallback" type="text" placeholder="http://127.0.0.1:.../auth/callback?code=... 或 office-raccoon://auth/callback?..."
                  style="flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--fg);font:inherit">
           <button class="sec" onclick="importRaccoonCallback(this)">中转回调</button>
+        </div>
+      </div>
+      <div id="raccoonLoginStatus" style="font-size:12px;color:var(--dim);margin-top:12px;min-height:18px"></div>
+    </div>
+    <div class="modal-ft">
+      <button onclick="closeRaccoonLoginModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="raccoonImportModal" onclick="if(event.target===this) closeRaccoonImportModal()">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(680px,100%);max-height:92vh;display:flex;flex-direction:column">
+    <div class="modal-hd">
+      <h2>导入小浣熊账号</h2>
+      <button class="modal-x" onclick="closeRaccoonImportModal()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd" style="overflow-y:auto;flex:1">
+      <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+          <div style="font-size:12px;font-weight:600">方式 1：导入 JSON 文件（支持多选）</div>
+          <button type="button" id="btnRaccoonPickJson" onclick="pickRaccoonImportFiles()">选择 JSON 文件并导入</button>
+        </div>
+        <input type="file" id="raccoonImportFileInput" accept=".json,application/json" multiple style="display:none" onchange="importRaccoonJsonFiles(this)">
+        <div style="font-size:12px;color:var(--dim)">
+          直接选择一个或多个 <code>.json</code> 文件导入。支持桌面端 <code>auth.json</code>、单个账号 JSON 对象、账号数组 <code>[{"access_token":...}]</code> 或 <code>{"accounts":[...]}</code>。
         </div>
       </div>
 
@@ -12920,10 +12959,10 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
           <button class="sec" onclick="importRaccoonPaste(this)">导入凭据</button>
         </div>
       </div>
-      <div id="raccoonLoginStatus" style="font-size:12px;color:var(--dim);margin-top:12px;min-height:18px"></div>
+      <div id="raccoonImportStatus" style="font-size:12px;color:var(--dim);margin-top:12px;min-height:18px"></div>
     </div>
     <div class="modal-ft">
-      <button onclick="closeRaccoonLoginModal()">关闭</button>
+      <button onclick="closeRaccoonImportModal()">关闭</button>
     </div>
   </div>
 </div>
@@ -13453,9 +13492,10 @@ function updateUI(){
     rsRac.classList.toggle("active", isRaccoonView);
     rsRac.setAttribute("aria-pressed", isRaccoonView ? "true" : "false");
   }
-  const nextGwSwitch = document.getElementById("nextGatewayRealmSwitch");
-  if(nextGwSwitch && typeof nextGwSwitch.querySelectorAll === "function"){
-    nextGwSwitch.querySelectorAll("[data-realm]").forEach(function(btn){
+  ["nextGatewayRealmSwitch", "nextAccountsRealmSwitch"].forEach(function(switchId){
+    const switchEl = document.getElementById(switchId);
+    if(!switchEl || typeof switchEl.querySelectorAll !== "function") return;
+    switchEl.querySelectorAll("[data-realm]").forEach(function(btn){
       const r = btn.getAttribute("data-realm");
       const active = (r === "intl" && isIntlView) || (r === "cn" && isCnView) || (r === "codearts" && isCodeartsView) || (r === "raccoon" && isRaccoonView);
       btn.classList.toggle("active", active);
@@ -13469,7 +13509,7 @@ function updateUI(){
         btn.style.display = racEnabled ? "" : "none";
       }
     });
-  }
+  });
 
   // 区块标题上的出口标签：这几个区块的内容都按当前视图区域取（账号、禁用汇总、
   // 最近请求、模型清单），标出来免得把国际版的数字看成全局的。用 <em> 承载：
@@ -14570,6 +14610,13 @@ function setRaccoonLoginStatus(msg, ok){
   el.style.color = (ok === true) ? "var(--accent2)" : (ok === false ? "var(--bad)" : "var(--dim)");
 }
 
+function setRaccoonImportStatus(msg, ok){
+  const el = document.getElementById("raccoonImportStatus");
+  if(!el) return;
+  el.textContent = msg || "";
+  el.style.color = (ok === true) ? "var(--accent2)" : (ok === false ? "var(--bad)" : "var(--dim)");
+}
+
 function openRaccoonLoginModal(){
   const modal = document.getElementById("raccoonLoginModal");
   if(modal) modal.classList.add("show");
@@ -14577,10 +14624,73 @@ function openRaccoonLoginModal(){
   if(url) url.textContent = "";
   const cb = document.getElementById("raccoonOauthCallback");
   if(cb) cb.value = "";
-  const paste = document.getElementById("raccoonPasteInput");
-  if(paste) paste.value = "";
   setRaccoonLoginStatus("", null);
   startRaccoonOAuth();
+}
+
+function openRaccoonImportModal(){
+  const modal = document.getElementById("raccoonImportModal");
+  if(modal) modal.classList.add("show");
+  const fi = document.getElementById("raccoonImportFileInput");
+  if(fi) fi.value = "";
+  const paste = document.getElementById("raccoonPasteInput");
+  if(paste) paste.value = "";
+  setRaccoonImportStatus("", null);
+}
+
+function closeRaccoonImportModal(){
+  const modal = document.getElementById("raccoonImportModal");
+  if(modal) modal.classList.remove("show");
+}
+
+function pickRaccoonImportFiles(){
+  const fi = document.getElementById("raccoonImportFileInput");
+  if(fi) fi.click();
+}
+
+async function importRaccoonJsonFiles(input){
+  const files = Array.from((input && input.files) || []);
+  if(!files.length) return;
+  const btn = document.getElementById("btnRaccoonPickJson");
+  if(btn) btn.disabled = true;
+  let importedCount = 0;
+  const errors = [];
+  setRaccoonImportStatus("正在导入 " + files.length + " 个 JSON 文件…", null);
+  try{
+    for(const file of files){
+      try{
+        const text = (await file.text()).trim();
+        if(!text){
+          errors.push(file.name + ": 文件为空");
+          continue;
+        }
+        const r = await postJSON("/raccoon/accounts/import", {input: text});
+        const count = (r && typeof r.imported === "number")
+          ? r.imported
+          : (r && Array.isArray(r.accounts) ? r.accounts.length : 1);
+        importedCount += count;
+        if(r && Array.isArray(r.errors) && r.errors.length){
+          r.errors.forEach(err => errors.push(file.name + ": " + err));
+        }
+      }catch(e){
+        errors.push(file.name + ": " + (e && e.message ? e.message : e));
+      }
+    }
+    if(importedCount > 0){
+      const msg = "已导入 " + importedCount + " 个小浣熊账号" + (errors.length ? ("；部分失败: " + errors[0]) : "");
+      setRaccoonImportStatus(msg, errors.length ? null : true);
+      toast(msg, errors.length ? "warn" : "ok");
+      await loadRaccoonOverview(true);
+      if(!errors.length) setTimeout(closeRaccoonImportModal, 900);
+    }else{
+      const errMsg = "JSON 导入失败: " + (errors[0] || "未识别的凭据格式");
+      setRaccoonImportStatus(errMsg, false);
+      toast(errMsg, "bad");
+    }
+  }finally{
+    if(input) input.value = "";
+    if(btn) btn.disabled = false;
+  }
 }
 
 function closeRaccoonLoginModal(){
@@ -14696,11 +14806,11 @@ async function importRaccoonDesktop(btn){
   if(btn) btn.disabled = true;
   try{
     const r = await postJSON("/raccoon/desktop/import", {});
-    setRaccoonLoginStatus((r && r.message) || "桌面端凭据导入完成", true);
+    setRaccoonImportStatus((r && r.message) || "桌面端凭据导入完成", true);
     await loadRaccoonOverview(true);
-    setTimeout(closeRaccoonLoginModal, 900);
+    setTimeout(closeRaccoonImportModal, 900);
   }catch(e){
-    setRaccoonLoginStatus("桌面端导入失败: " + e.message, false);
+    setRaccoonImportStatus("桌面端导入失败: " + e.message, false);
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -14710,18 +14820,18 @@ async function importRaccoonPaste(btn){
   const el = document.getElementById("raccoonPasteInput");
   const text = el ? el.value.trim() : "";
   if(!text){
-    setRaccoonLoginStatus("请先粘贴凭据内容", false);
+    setRaccoonImportStatus("请先粘贴凭据内容", false);
     return;
   }
   if(btn) btn.disabled = true;
   try{
     const r = await postJSON("/raccoon/accounts/import", {input: text});
     if(el) el.value = "";
-    setRaccoonLoginStatus((r && r.message) || "导入成功", true);
+    setRaccoonImportStatus((r && r.message) || "导入成功", true);
     await loadRaccoonOverview(true);
-    setTimeout(closeRaccoonLoginModal, 900);
+    setTimeout(closeRaccoonImportModal, 900);
   }catch(e){
-    setRaccoonLoginStatus("导入失败: " + e.message, false);
+    setRaccoonImportStatus("导入失败: " + e.message, false);
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -31906,25 +32016,29 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     if(realmName) realmName.textContent = realm;
     var gatewayRealm = document.getElementById('nextGatewayRealm');
     if(gatewayRealm) gatewayRealm.textContent = realm;
-    Array.prototype.forEach.call(document.querySelectorAll('#nextGatewayRealmSwitch [data-realm]'), function(btn){
+    Array.prototype.forEach.call(document.querySelectorAll('#nextGatewayRealmSwitch [data-realm], #nextAccountsRealmSwitch [data-realm]'), function(btn){
       var isActive = btn.getAttribute('data-realm') === realmKey;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
-    var caBtn = document.getElementById('nextGatewayRealmCodearts');
     var caCard = document.getElementById('tabCodearts');
-    if(caBtn){
-      var caVisible = !!(caCard && getComputedStyle(caCard).display !== 'none');
-      caBtn.hidden = !caVisible;
-      caBtn.style.display = caVisible ? '' : 'none';
-    }
-    var racBtn = document.getElementById('nextGatewayRealmRaccoon');
+    var caVisible = !!(caCard && getComputedStyle(caCard).display !== 'none');
+    ['nextGatewayRealmCodearts', 'nextAccountsRealmCodearts'].forEach(function(id){
+      var caBtn = document.getElementById(id);
+      if(caBtn){
+        caBtn.hidden = !caVisible;
+        caBtn.style.display = caVisible ? '' : 'none';
+      }
+    });
     var racCard = document.getElementById('tabRaccoon');
-    if(racBtn){
-      var racVisible = !!(racCard && getComputedStyle(racCard).display !== 'none');
-      racBtn.hidden = !racVisible;
-      racBtn.style.display = racVisible ? '' : 'none';
-    }
+    var racVisible = !!(racCard && getComputedStyle(racCard).display !== 'none');
+    ['nextGatewayRealmRaccoon', 'nextAccountsRealmRaccoon'].forEach(function(id){
+      var racBtn = document.getElementById(id);
+      if(racBtn){
+        racBtn.hidden = !racVisible;
+        racBtn.style.display = racVisible ? '' : 'none';
+      }
+    });
     var agentsOff = false;
     try { agentsOff = (typeof AGENTS_AVAILABLE !== 'undefined' && !AGENTS_AVAILABLE); } catch(e){}
     Array.prototype.forEach.call(document.querySelectorAll('[data-next-tab="agents"]'), function(el){

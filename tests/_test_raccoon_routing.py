@@ -220,6 +220,27 @@ try:
     }, {"Authorization": "Bearer hub-rac-key-1234"})
     check("/v1/responses ok", st == 200 and "我是小浣熊" in resp_raw, (st, resp_raw[:200]))
 
+    st, resp_tools_raw, _ = call_raw("POST", "/v1/responses", {
+        "model": "raccoon-8c4485",
+        "input": "use tool",
+        "stream": False,
+        "tools": [
+            {
+                "type": "function",
+                "name": "read_file",
+                "description": "Read file",
+                "parameters": {"type": "object", "properties": {}},
+            },
+            {"type": "web_search"},
+        ],
+    }, {"Authorization": "Bearer hub-rac-key-1234"})
+    up_tools = (state.last_body or {}).get("tools") or []
+    check("/v1/responses normalizes flat tools for raccoon",
+          st == 200 and len(up_tools) == 1
+          and isinstance(up_tools[0].get("function"), dict)
+          and up_tools[0]["function"].get("name") == "read_file",
+          (st, up_tools, resp_tools_raw[:200]))
+
     st, ant_raw, _ = call_raw("POST", "/v1/messages", {
         "model": "raccoon-8c4485",
         "max_tokens": 1024,

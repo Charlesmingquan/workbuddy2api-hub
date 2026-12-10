@@ -531,11 +531,13 @@ def _atomic_write(path, payload):
 def _pick_first_text(payload, keys):
     if not isinstance(payload, dict):
         return ""
-    nested = payload.get("auth") if isinstance(payload.get("auth"), dict) else None
+    sources = [payload]
+    for sub_key in ("auth", "data", "account"):
+        sub = payload.get(sub_key)
+        if isinstance(sub, dict):
+            sources.append(sub)
     for key in keys:
-        for src in (payload, nested):
-            if not src:
-                continue
+        for src in sources:
             val = src.get(key)
             if isinstance(val, bool):
                 continue
@@ -1984,30 +1986,30 @@ def oauth_callback_get(cfg, query):
         return 400, "<h3>登录失败：%s</h3>" % exc
 
 
-def import_credentials(cfg, payload):
-    """导入粘贴凭证（支持 callback URL / ac_ 授权码 / JSON / 裸 access_token / refresh_token）。"""
-    if isinstance(payload, str):
-        text = payload.strip()
+def _import_one_credential(cfg, item):
+    """导入单条小浣熊凭据（callback URL / ac_ 授权码 / JSON 对象 / 裸 token）。"""
+    if isinstance(item, str):
+        text = item.strip()
         try:
             parsed = json.loads(text)
-            payload = parsed if isinstance(parsed, dict) else {"text": text}
+            item = parsed if isinstance(parsed, dict) else {"text": text}
         except Exception:
-            payload = {"text": text}
-    if not isinstance(payload, dict):
+            item = {"text": text}
+    if not isinstance(item, dict):
         raise RaccoonBadRequest("导入内容格式不正确")
     raw_text = str(
-        payload.get("input")
-        or payload.get("text")
-        or payload.get("callback_url")
-        or payload.get("callback")
-        or payload.get("code")
+        item.get("input")
+        or item.get("text")
+        or item.get("callback_url")
+        or item.get("callback")
+        or item.get("code")
         or ""
     ).strip()
     if raw_text:
         try:
             parsed = json.loads(raw_text)
             if isinstance(parsed, dict):
-                payload = parsed
+                item = parsed
                 raw_text = ""
         except Exception:
             pass
@@ -2018,12 +2020,15 @@ def import_credentials(cfg, payload):
             acct = _finish_login(cfg, doc)
             return {"ok": True, "account": acct.view(), "message": "授权码导入成功：%s" % acct.nickname}
         token = _strip_bearer(raw_text)
-        payload = {"access_token": token}
-    access = _strip_bearer(_pick_first_text(payload, ("access_token", "accessToken", "token", "auth_token")))
-    refresh = _strip_bearer(_pick_first_text(payload, ("refresh_token", "refreshToken", "refresh")))
-    uid = _pick_first_text(payload, ("uid", "user_id", "userId", "id"))
-    nickname = _pick_first_text(payload, ("nickname", "name"))
-    expires_at = _parse_ts_millis(payload.get("expires_at") or payload.get("expiresAt"))
+        item = {"access_token": token}
+    access = _strip_bearer(_pick_first_text(item, ("access_token", "accessToken", "token", "auth_token", "accessTokenValue")))
+    refresh = _strip_bearer(_pick_first_text(item, ("refresh_token", "refreshToken", "refresh")))
+    uid = _pick_first_text(item, ("uid", "user_id", "userId", "id"))
+    nickname = _pick_first_text(item, ("nickname", "name"))
+    raw_exp = item.get("expires_at") or item.get("expiresAt")
+    if raw_exp is None and isinstance(item.get("auth"), dict):
+        raw_exp = item["auth"].get("expires_at") or item["auth"].get("expiresAt")
+    expires_at = _parse_ts_millis(raw_exp)
     if not access and not refresh:
         raise RaccoonBadRequest("请提供 access_token / refresh_token、账号 JSON 或授权回调链接")
     if not access and refresh:
@@ -2044,6 +2049,68 @@ def import_credentials(cfg, payload):
     }
     acct = _finish_login(cfg, doc)
     return {"ok": True, "account": acct.view(), "message": "导入成功：%s" % acct.nickname}
+
+
+def import_credentials(cfg, payload):
+    """导入粘贴或 JSON 文件凭据（支持单个对象、嵌套 auth/data、JSON 数组或 {"accounts": [...]}）。"""
+    items = None
+    if isinstance(payload, list):
+        items = payload
+    elif isinstance(payload, str):
+        text = payload.strip()
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict):
+                payload = parsed
+        except Exception:
+            pass
+    elif isinstance(payload, dict):
+        raw_text = str(
+            payload.get("input")
+            or payload.get("text")
+            or payload.get("callback_url")
+            or payload.get("callback")
+            or payload.get("code")
+            or ""
+        ).strip()
+        if raw_text:
+            try:
+                parsed = json.loads(raw_text)
+                if isinstance(parsed, list):
+                    items = parsed
+                elif isinstance(parsed, dict):
+                    payload = parsed
+            except Exception:
+                pass
+        if items is None and isinstance(payload, dict) and isinstance(payload.get("accounts"), list):
+            items = payload["accounts"]
+
+    if items is not None:
+        if not items:
+            raise RaccoonBadRequest("JSON 账号列表为空")
+        imported = []
+        errors = []
+        for idx, entry in enumerate(items):
+            try:
+                res = _import_one_credential(cfg, entry)
+                imported.append(res["account"])
+            except Exception as exc:
+                errors.append("#%d: %s" % (idx + 1, exc))
+        if not imported:
+            raise RaccoonBadRequest("; ".join(errors[:3]))
+        return {
+            "ok": True,
+            "accounts": imported,
+            "account": imported[0],
+            "imported": len(imported),
+            "failed": len(errors),
+            "errors": errors[:5],
+            "message": "已导入 %d 个小浣熊账号%s"
+            % (len(imported), ("，失败 %d 个" % len(errors)) if errors else ""),
+        }
+    return _import_one_credential(cfg, payload)
 
 
 def _is_under_extra(path, extra):
@@ -2213,14 +2280,17 @@ def _as_int(val):
         return 0
 
 
-def _normalize_catalog_entry(entry, category=""):
+def _normalize_catalog_entry(entry, category="", default_id=""):
     if not isinstance(entry, dict):
         return None
     mid = _pick_first_text(entry, ("name", "model_name", "id"))
     if not mid:
         return None
-    name = _pick_first_text(entry, ("display_name", "displayDescription",
-                                    "display_description", "description")) or mid
+    name = _pick_first_text(entry, ("display_name", "displayName", "title", "description")) or mid
+    desc = _pick_first_text(entry, ("display_description", "displayDescription"))
+    if desc == name:
+        desc = ""
+    is_default = bool(default_id and mid.lower() == str(default_id).strip().lower())
     params = entry.get("params") if isinstance(entry.get("params"), dict) else {}
 
     def pick_num(*keys):
@@ -2261,6 +2331,8 @@ def _normalize_catalog_entry(entry, category=""):
     return {
         "id": mid,
         "name": name,
+        "description": desc,
+        "is_default": is_default,
         "context_window": pick_num("context_window", "contextWindow"),
         "max_tokens": pick_num("max_tokens", "maxTokens", "max_output_tokens"),
         "reasoning": any(t in ("thinking", "reasoning") for t in tags),
@@ -2281,8 +2353,9 @@ def _parse_catalog(data):
         if not isinstance(cat, dict):
             continue
         cat_name = _pick_first_text(cat, ("type", "name", "title"))
+        cat_default = _pick_first_text(cat, ("default_model", "defaultModel"))
         for entry in (cat.get("models") or []):
-            norm = _normalize_catalog_entry(entry, category=cat_name)
+            norm = _normalize_catalog_entry(entry, category=cat_name, default_id=cat_default)
             if norm and norm["id"].lower() not in seen:
                 seen.add(norm["id"].lower())
                 out.append(norm)
@@ -2377,6 +2450,10 @@ def _format_model_entry(item, now):
         entry["base_credits"] = item["base_credits"]
     if item.get("category"):
         entry["category"] = item["category"]
+    if item.get("description"):
+        entry["description"] = item["description"]
+    if item.get("is_default"):
+        entry["is_default"] = True
     return entry
 
 
@@ -2467,8 +2544,44 @@ def refresh_models(config):
 # 对话构建、SSE 首帧预读与流式转发
 # ---------------------------------------------------------------------------
 
+def _normalize_tool_choice(body):
+    """按标准 OpenAI Chat Completions 规范规整 tool_choice。"""
+    if not body.get("tools"):
+        body.pop("tool_choice", None)
+        return
+    if "tool_choice" not in body:
+        return
+    tc = body.get("tool_choice")
+    if isinstance(tc, str):
+        val = tc.strip()
+        if val.lower() in ("auto", "none", "required"):
+            body["tool_choice"] = val.lower()
+        elif val:
+            body["tool_choice"] = {"type": "function", "function": {"name": val}}
+        else:
+            body.pop("tool_choice", None)
+    elif isinstance(tc, dict):
+        typ = str(tc.get("type") or "").strip().lower()
+        if typ in ("auto", "none", "required"):
+            body["tool_choice"] = typ
+        elif typ == "function":
+            fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
+            name = str(fn.get("name") or tc.get("name") or "").strip()
+            if name:
+                body["tool_choice"] = {"type": "function", "function": {"name": name}}
+            else:
+                body.pop("tool_choice", None)
+        else:
+            body.pop("tool_choice", None)
+    else:
+        body.pop("tool_choice", None)
+
+
 def build_chat_body(payload, config=None):
     import wb_gateway_runtime
+    from wb_proxy import (cleanup_orphan_tool_calls, merge_adjacent_tool_calls,
+                          normalize_roles, normalize_stop, normalize_tools,
+                          repack_tool_result_blocks, strip_replay_boundaries)
     cfg = config or DEFAULTS
     body = dict(payload or {})
     turn_title = str(body.pop("title", "") or "").strip()
@@ -2486,6 +2599,16 @@ def build_chat_body(payload, config=None):
     )
     for _marker in [k for k in body if str(k).startswith("_")]:
         body.pop(_marker, None)
+    if isinstance(body.get("messages"), list):
+        msgs = normalize_roles(body["messages"])
+        msgs = [m for m in msgs if isinstance(m, dict)]
+        msgs, _ = merge_adjacent_tool_calls(msgs)
+        msgs, _ = repack_tool_result_blocks(msgs)
+        msgs, _ = cleanup_orphan_tool_calls(msgs)
+        body["messages"] = strip_replay_boundaries(msgs)
+    normalize_tools(body)
+    _normalize_tool_choice(body)
+    normalize_stop(body)
     floor = int(cfg.get("min_output_tokens", 2048))
     if floor > 0:
         for key in ("max_tokens", "max_completion_tokens", "max_output_tokens"):

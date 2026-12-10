@@ -24,7 +24,14 @@ assert.ok(html.includes('id="raccoonSummary"'), '缺少小浣熊统计条');
 assert.ok(html.includes('id="raccoonCards"'), '缺少小浣熊统计卡片容器');
 assert.ok(html.includes('id="raccoonAccountsSection"'), '缺少小浣熊账号区');
 assert.ok(html.includes('id="raccoonAccounts"'), '缺少小浣熊账号表容器');
-assert.ok(html.includes('id="raccoonLoginModal"'), '缺少小浣熊登录/导入弹窗');
+assert.ok(html.includes('id="raccoonLoginModal"'), '缺少小浣熊 OAuth 登录弹窗');
+assert.ok(/id="btnRaccoonImport"[^>]*onclick="openRaccoonImportModal\(\)"/.test(html),
+  '小浣熊工具栏缺少独立的「导入账号」按钮');
+assert.ok(html.includes('id="raccoonImportModal"'), '缺少小浣熊导入弹窗');
+assert.ok(/id="raccoonImportFileInput"[^>]*accept="\.json,application\/json"/.test(html),
+  '小浣熊导入弹窗缺少 .json 文件选择器');
+assert.ok(/id="btnRaccoonPickJson"[^>]*onclick="pickRaccoonImportFiles\(\)"/.test(html),
+  '小浣熊导入弹窗缺少 JSON 文件选择按钮');
 assert.ok(html.includes('id="raccoonCreditsModal"'), '缺少小浣熊积分明细弹窗');
 assert.ok(html.includes('id="setRaccoonEnabled"'), '缺少设置页小浣熊总开关');
 assert.ok(html.includes('id="setRaccoonPricingEstimate"'), '缺少设置页小浣熊估价开关');

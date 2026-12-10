@@ -67,6 +67,7 @@ class FakeRaccoonState(object):
 
         self.requests = []
         self.last_headers = None
+        self.last_chat_headers = None
         self.last_body = None
         self.last_raw_body = b""
 
@@ -358,6 +359,7 @@ def _make_handler(state):
                 return
 
             if path == "/api/web/llm/v2/chat/completions":
+                state.last_chat_headers = dict(state.last_headers or {})
                 if state.chat_http_error:
                     st, obj = state.chat_http_error
                     self._send_json(st, obj)

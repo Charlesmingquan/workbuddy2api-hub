@@ -108,6 +108,43 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertTrue(self.state.iam_confirmed)
         self.assertEqual(res3["account"]["uid"], "30009")
 
+        # 4) JSON 文件格式：嵌套 auth/account、JSON 数组与 {"accounts": [...]} 批量导入
+        orig_user_info = R.get_user_info
+        R.get_user_info = lambda *a, **k: (_ for _ in ()).throw(R.RaccoonError("offline"))
+        try:
+            nested_jwt = make_jwt("40001", exp_offset=7200)
+            res_nested = R.import_credentials(cfg, {
+                "input": json.dumps({
+                    "account": {"uid": "40001", "nickname": "嵌套JSON"},
+                    "auth": {"access_token": nested_jwt, "refresh_token": "rt-40001"},
+                })
+            })
+            self.assertTrue(res_nested["ok"])
+            self.assertEqual(res_nested["account"]["uid"], "40001")
+            self.assertEqual(res_nested["account"]["nickname"], "嵌套JSON")
+
+            arr_a = make_jwt("40002", exp_offset=7200)
+            arr_b = make_jwt("40003", exp_offset=7200)
+            res_arr = R.import_credentials(cfg, {
+                "input": json.dumps([
+                    {"uid": "40002", "nickname": "批量A", "access_token": arr_a},
+                    {"uid": "40003", "nickname": "批量B", "access_token": arr_b},
+                ])
+            })
+            self.assertTrue(res_arr["ok"])
+            self.assertEqual(res_arr["imported"], 2)
+            self.assertEqual({a["uid"] for a in res_arr["accounts"]}, {"40002", "40003"})
+
+            wrap_jwt = make_jwt("40004", exp_offset=7200)
+            res_wrap = R.import_credentials(cfg, {
+                "input": json.dumps({"accounts": [{"uid": "40004", "access_token": wrap_jwt}]})
+            })
+            self.assertTrue(res_wrap["ok"])
+            self.assertEqual(res_wrap["imported"], 1)
+            self.assertEqual(res_wrap["account"]["uid"], "40004")
+        finally:
+            R.get_user_info = orig_user_info
+
     def test_03_desktop_scan_and_import(self):
         desk_dir = tempfile.mkdtemp(prefix="rac-desktop-")
         auth_file = os.path.join(desk_dir, "auth.json")
@@ -211,7 +248,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertEqual(b2["device_bound"], "bound")
 
     def test_07_models_chat_stream_peek_and_max_tokens_clamp(self):
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
         R.import_credentials(cfg, {
             "uid": "10086",
             "access_token": make_jwt("10086"),
@@ -222,6 +259,24 @@ class RaccoonNativeTests(unittest.TestCase):
         ids = {m["id"] for m in R.model_entries(cfg)}
         self.assertIn("raccoon-8c4485", ids)
         self.assertIn("sn-kimi-k3", ids)
+
+        parsed = R._parse_catalog({
+            "categories": [{
+                "type": "chat",
+                "default_model": "sn-glm-5-3",
+                "models": [{
+                    "name": "sn-glm-5-3",
+                    "description": "GLM-5.3",
+                    "display_description": "适合复杂办公任务、代码开发和调试等任务",
+                    "tags": ["code", "reasoning"],
+                }],
+            }],
+        })
+        self.assertEqual(len(parsed), 1)
+        fmt_entry = R._format_model_entry(parsed[0], 0)
+        self.assertEqual(fmt_entry["name"], "GLM-5.3")
+        self.assertEqual(fmt_entry["description"], "适合复杂办公任务、代码开发和调试等任务")
+        self.assertTrue(fmt_entry["is_default"])
 
         cfg_no_hidden = R.save_config(self.accounts_dir, {"include_upstream_hidden": False})
         ids_vis = {m["id"] for m in R.model_entries(cfg_no_hidden)}
@@ -241,6 +296,26 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertNotIn("temperature", clean_body)
         self.assertEqual(clean_body["max_tokens"], 2048)
 
+        # Responses 扁平工具 & 裸服务端工具清洗为标准 Chat Completions tools.function
+        tool_body, _ = R.build_chat_body({
+            "model": "sn-kimi-k3",
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "read_file",
+                    "description": "Read",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+                {"type": "web_search"},
+            ],
+            "tool_choice": {"type": "function", "name": "read_file"},
+        }, cfg)
+        self.assertEqual(len(tool_body["tools"]), 1)
+        self.assertEqual(tool_body["tools"][0]["type"], "function")
+        self.assertEqual(tool_body["tools"][0]["function"]["name"], "read_file")
+        self.assertEqual(tool_body["tool_choice"], {"type": "function", "function": {"name": "read_file"}})
+
         # 首帧 SSE 内嵌报错 -> 自动切到第二个账号后成功
         R.import_credentials(cfg, {
             "uid": "10087",
@@ -254,8 +329,8 @@ class RaccoonNativeTests(unittest.TestCase):
         finally:
             stream1.close()
         self.assertIn("我是小浣熊", raw1)
-        lower_hdrs = {k.lower(): v for k, v in (self.state.last_headers or {}).items()}
-        self.assertTrue(bool(lower_hdrs.get("x-raccoon-title")), self.state.last_headers)
+        lower_hdrs = {k.lower(): v for k, v in (self.state.last_chat_headers or {}).items()}
+        self.assertTrue(bool(lower_hdrs.get("x-raccoon-title")), self.state.last_chat_headers)
 
         # max_tokens 超范围 [1, 4096] 自动夹紧重发
         self.state.max_tokens_range_once = True
