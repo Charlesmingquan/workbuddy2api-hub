@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -47,6 +48,9 @@ class RaccoonNativeTests(unittest.TestCase):
         self.restore = patch_raccoon_module(R, self.base)
 
     def tearDown(self):
+        for t in threading.enumerate():
+            if t.name == "raccoon-auto-checkin" and t.is_alive():
+                t.join(timeout=5.0)
         R.invalidate_pool(self.accounts_dir)
         self.restore()
         stop_server(self.srv)
@@ -77,7 +81,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertNotIn("accounts_dir", masked)
 
     def test_02_import_formats_iam_and_dirty_rt_cleanup(self):
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
 
         # 1) 回调 URL 导入
         res1 = R.import_credentials(
@@ -190,7 +194,7 @@ class RaccoonNativeTests(unittest.TestCase):
             R.desktop_locations = orig_locs
 
     def test_04_oauth_loopback_flow(self):
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
         started = R.oauth_start(cfg, port=8788)
         sid = started["session_id"]
         self.assertIn("desktop_callback=loopback", started["auth_url"])
@@ -209,7 +213,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertEqual(polled["account"]["uid"], "77777")
 
     def test_05_refresh_rotation_and_session_cap(self):
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
         # 先导入一个快过期（剩余 60s）且有 RT 的账号
         soon_jwt = make_jwt("88888", exp_offset=60)
         R.import_credentials(cfg, {
@@ -237,7 +241,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertFalse(acct.auth.get("session_capped"))
 
     def test_06_device_bind_and_already_bound(self):
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
         R.import_credentials(cfg, {
             "uid": "10086",
             "access_token": make_jwt("10086"),
@@ -360,7 +364,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertLessEqual(max(w, h), R.MAX_IMAGE_EDGE)
         self.assertLessEqual(w * h, R.MAX_IMAGE_PIXELS)
 
-        cfg = R.save_config(self.accounts_dir, {"enabled": True})
+        cfg = R.save_config(self.accounts_dir, {"enabled": True, "credits_auto_claim": False})
         R.import_credentials(cfg, {
             "uid": "10086",
             "access_token": make_jwt("10086"),
@@ -390,7 +394,7 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertGreater(len(detail["sources"]), 0)
 
         chk = R.checkin(cfg, "10086")
-        self.assertTrue(chk["ok"])
+        self.assertTrue(chk["ok"], chk)
 
         R.set_note(cfg, "10086", "测试备注")
         R.set_tasks_enabled(cfg, "10086", False)

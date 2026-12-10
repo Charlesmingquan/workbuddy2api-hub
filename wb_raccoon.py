@@ -3769,12 +3769,13 @@ def credit_detail(config, uid):
     }
 
 
-def _checkin_lock(uid):
+def _checkin_lock(uid, accounts_dir=""):
+    key = (os.path.abspath(str(accounts_dir)) if accounts_dir else "", str(uid))
     with _CHECKIN_LOCKS_LOCK:
-        lock = _CHECKIN_LOCKS.get(uid)
+        lock = _CHECKIN_LOCKS.get(key)
         if lock is None:
             lock = threading.Lock()
-            _CHECKIN_LOCKS[uid] = lock
+            _CHECKIN_LOCKS[key] = lock
         return lock
 
 
@@ -3800,7 +3801,8 @@ def _claim_mobile_grant(acct, cfg, timeout=15.0):
 
 
 def checkin_account(acct, cfg=None, timeout=15.0):
-    lock = _checkin_lock(acct.uid)
+    lock = _checkin_lock(
+        acct.uid, getattr(getattr(acct, "pool", None), "accounts_dir", ""))
     if not lock.acquire(False):
         return {"ok": False, "status": "busy", "credits": 0.0,
                 "message": "该账号签到正在进行中，稍后刷新即可"}
