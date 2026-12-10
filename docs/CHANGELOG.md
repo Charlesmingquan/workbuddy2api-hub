@@ -1,3 +1,14 @@
+## v2.5.3
+
+- **小浣熊账号页全量管理能力对齐国内版/国际版**：
+  - [`wb_raccoon.py`](../wb_raccoon.py) 新增持久化字段 `group`、`weight`（`1..100`）、`reserve_credits`、`disabled_models`，并将保留积分停派（`reserve_hit()`）、模型级禁用（`disabled_models`）与加权分发（`weight`，完整保留会话粘性 Sticky Affinity）接入 `RaccoonPool` 选号主路径。
+  - [`wb_proxy.py`](../wb_proxy.py) 新增 `/raccoon/accounts/set-all`（支持按选中 `uids` 或按 `group` 批量启用/停用）、`/raccoon/accounts/export` 以及 `/raccoon/accounts/{group,weight,reserve-credits,disabled-models,delete-batch,test-all,auto-assign-slots}` 等管理接口，并在签到/积分刷新/保活接口支持按 `uids` 批量操作。
+  - [`dashboard.html`](../dashboard.html) 小浣熊账号页补齐积分堆叠/临期徽章/明细查询、双行操作栏、全选/勾选批量启停与删除、可折叠标题栏、搜索/状态/分组/错误筛选栏、分页与表头排序、用量列（接入 `/usage/by-account`）、权重/保留积分/禁模/分组与自动分配代理槽位、停用账号概览表及英/繁双语翻译（[`tests/_test_raccoon_native.py`](../tests/_test_raccoon_native.py)、[`tests/_test_raccoon_ui.js`](../tests/_test_raccoon_ui.js)）。
+- **总览请求列表上限与明细保留归档策略（防大数据量卡顿）**：
+  - **请求列表上限**：[`wb_settings.py`](../wb_settings.py)、[`wb_proxy.py`](../wb_proxy.py)、[`dashboard.html`](../dashboard.html) 新增 `usage.recent_max_rows`（默认 `1000`，`0` 为不限，上限 `100000`），限制 `/usage/recent` 分页查询范围并在请求页提供切换选择器与上限提示；非请求子页自动跳过冗余 `/usage/recent` 轮询，并对筛选下拉项数设置上限与签名缓存，大幅降低渲染与 DOM 压力。
+  - **明细自动归档修剪（保留汇总账本）**：[`wb_usage_io.py`](../wb_usage_io.py)、[`wb_proxy.py`](../wb_proxy.py) 新增 `usage.retention_days` 与 `usage.retention_max_rows`（默认均为 `0` 不裁剪），通过原子两阶段 O(1) 内存 `prune_usage_log()` 在修剪过期/超量原始明细前将其按小时聚合写入 `usage.jsonl.pruned.gz`，所有总览统计、趋势图、按账号用量与每日报表均无缝合算历史汇总；新增 `GET /usage/retention`、`POST /usage/prune`、每 6 小时自动归档任务与设置页「用量明细保留策略」卡片（[`tests/_test_usage_retention.py`](../tests/_test_usage_retention.py)）。
+- **全量测试**：**375 个套件：284 个 Python + 91 个 JS，375 passed, 0 failed, 0 skipped**。
+
 ## v2.5.2
 
 - **小浣熊动态分布调度与 429 阶梯退避（保留会话粘性）**：

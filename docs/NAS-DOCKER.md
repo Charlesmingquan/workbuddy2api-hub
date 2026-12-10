@@ -2,7 +2,7 @@
 
 针对群晖 Synology（DSM 7.2+ Container Manager）、威联通 QNAP、飞牛 fnOS、绿联等 NAS 设备，推荐使用官方发布的多架构 Docker 镜像，而不单独维护 `.spk` 原生套件：
 
-- **镜像地址**：`ghcr.io/niyouqianma/workbuddy2api-hub:latest`（也提供固定版本标签，如 `:v2.5.2`）
+- **镜像地址**：`ghcr.io/niyouqianma/workbuddy2api-hub:latest`（也提供固定版本标签，如 `:v2.5.3`）
 - **支持架构**：`linux/amd64`（Intel / AMD x86 NAS）与 `linux/arm64`（Arm64 NAS，镜像内已预编译 Go/uTLS 客户端指纹桥，开箱即用，无需宿主机安装 Go/Node）
 - **数据完全持久化**：所有账号凭证、配置与用量统计都存放在挂载卷 `/app/accounts` 与 `/app/usage` 中，后续拉取新版镜像重建容器**不会丢失任何数据**。
 
