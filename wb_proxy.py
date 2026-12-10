@@ -3336,7 +3336,7 @@ def _scan_daily_usage(offset, state):
 
     offset, error = _scan_usage_from(
         offset, fold, skip_raw=lambda raw: _line_outside_window_bytes(raw, midnight, None),
-        bounds=(midnight, None))
+        bounds=(midnight, None), skip_pruned=bool(state.get("_skip_pruned")))
     if error is not None:
         raise error
     return state, offset
@@ -3365,31 +3365,28 @@ def daily_usage_stats(ttl=None):
             state = {"tokens": {}, "credits": {}, "models": {}, "keytokens": {}}
         offset = int(c["offset"] or 0)
         log_key = _usage_log_key(USAGE_LOG)
-        # Resume the cached fold only when the bytes it counted are provably
-        # still there. `offset > size` alone misses the case that actually
-        # bites: log rotation with `copytruncate` empties the file in place
-        # (same inode) and it then grows past the old offset, so the size test
-        # passes while the bytes underneath were replaced. The daily counters
-        # would then keep yesterday's numbers *and* silently skip every row in
-        # the first `offset` bytes of today's file - which parks accounts on
-        # the daily guard while the panel shows a total that never happened.
-        # `_log_offset_holds` covers size/device/inode and
-        # `_log_tail_signature` re-reads the seam, which is what tells an
-        # append apart from a rewrite. Same rule, same two helpers, as the
-        # perf/aggregate/recent folds above.
-        if offset and not (c.get("key") is not None
-                           and c.get("tail") is not None
-                           and _log_offset_holds(c["key"], log_key, offset)
-                           and _log_tail_signature(offset, USAGE_LOG) == c["tail"]):
+        pruned_stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
+        pruned_same = c.get("pruned_stamp") == pruned_stamp
+        if not pruned_same or (offset and not (
+                c.get("key") is not None
+                and c.get("tail") is not None
+                and _log_offset_holds(c["key"], log_key, offset)
+                and _log_tail_signature(offset, USAGE_LOG) == c["tail"])):
             state = {"tokens": {}, "credits": {}, "models": {}, "keytokens": {}}
             offset = 0
+            state["_skip_pruned"] = False
+        else:
+            state["_skip_pruned"] = bool(c.get("pruned_loaded"))
         try:
             state, offset = _scan_daily_usage(offset, state)
         except Exception as exc:
             log("daily token scan failed: %s" % exc)
             _daily_usage.update({"day": day, "totals": None, "offset": 0,
-                                 "key": None, "tail": None, "at": time.time()})
+                                 "key": None, "tail": None,
+                                 "pruned_stamp": None, "pruned_loaded": False,
+                                 "at": time.time()})
             return None
+        state.pop("_skip_pruned", None)
         # Record the position we consumed *and* the seam behind it, so the next
         # call can prove this prefix still holds the same bytes.
         _daily_usage.update({"day": day, "totals": state["tokens"],
@@ -3399,6 +3396,8 @@ def daily_usage_stats(ttl=None):
                              "offset": offset,
                              "key": _usage_log_key(USAGE_LOG),
                              "tail": _log_tail_signature(offset, USAGE_LOG),
+                             "pruned_stamp": pruned_stamp,
+                             "pruned_loaded": True,
                              "at": time.time()})
         return _daily_state_copy(_daily_usage)
 
@@ -4059,7 +4058,8 @@ def _remaining_refresh(state):
             _drop_events(state, source)
         fold = (lambda row: _fold_remaining(row, state)) if source == "log" \
             else (lambda row: _merge_event(state, row, "file"))
-        offset, error = _scan_usage_from(state[source]["offset"], fold, path=path)
+        offset, error = _scan_usage_from(state[source]["offset"], fold, path=path,
+                                         skip_pruned=True)
         if error is None:
             state[source]["offset"] = offset
             state[source]["tail"] = _log_tail_signature(offset, path)
@@ -4898,7 +4898,7 @@ def usage_snapshot_etag(realm=None, range=None, since=None, until=None):
     return _cache_etag("usage", key, hit[0])
 
 
-def _fold_cost(bucket, cost, model):
+def _fold_cost(bucket, cost, model, missing_count=1):
     """Fold one row's estimated cost into a stats bucket.
 
     Unpriced models land in cost_missing (id -> count) instead of quietly
@@ -4909,9 +4909,11 @@ def _fold_cost(bucket, cost, model):
     if cost["known"]:
         bucket["cost_cny"] = (bucket.get("cost_cny") or 0.0) + cost["cny"]
     elif not cost.get("disabled"):
+        if missing_count <= 0:
+            return
         missing = bucket.setdefault("cost_missing", {})
         mid = model or "unknown"
-        missing[mid] = missing.get(mid, 0) + 1
+        missing[mid] = missing.get(mid, 0) + missing_count
 
 
 # ---------------------------------------------------------------------------
@@ -5433,9 +5435,26 @@ _usage_scan_local = threading.local()
 
 
 def _scan_usage_from(offset, fold, stop_at=None, skip=None, skip_raw=None, path=None,
-                     bounds=None):
+                     bounds=None, skip_pruned=False):
     is_usage = path is None or path == USAGE_LOG
     batch = getattr(_usage_scan_local, "batch", None) if is_usage else None
+    if (is_usage and offset == 0 and not skip_pruned
+            and not (batch is not None and batch[0] == 0)):
+        lo_bound = bounds[0] if bounds is not None else None
+        hi_bound = bounds[1] if bounds is not None else None
+        for prow in wb_usage_io.iter_pruned_rows(USAGE_LOG):
+            at_max = prow.get("at") or 0
+            at_min = prow.get("_agg_at_min")
+            if at_min is None:
+                at_min = at_max
+            if lo_bound is not None and at_max < lo_bound:
+                continue
+            if hi_bound is not None and at_min > hi_bound:
+                continue
+            try:
+                fold(prow)
+            except Exception as exc:
+                return 0, exc
     if batch is not None:
         ceiling, parsed, boundaries = batch
         stop_at = ceiling if stop_at is None else min(ceiling, stop_at)
@@ -5740,6 +5759,16 @@ def _cost_from_memo(entry):
 
 def _row_cost(row, pricing, pricing_on):
     """Price one row using the exact alias/estimate/tables captured by its scan."""
+    if isinstance(row, dict) and row.get("_agg"):
+        if not pricing_on:
+            return {"cny": 0.0, "known": False, "band": None,
+                    "source": "builtin", "source_at": None,
+                    "backfilled": False, "disabled": True}
+        return {"cny": float(row.get("_agg_cost_cny") or 0.0),
+                "known": bool(row.get("_agg_cost_known")),
+                "band": None, "rates": None,
+                "source": "pruned_rollup", "source_at": None,
+                "backfilled": False}
     estimate = _pricing_estimate(pricing)
     if isinstance(row, dict) and row.get("cost_policy") == "raccoon:unpriced":
         estimate = bool(pricing_on and wb_settings.raccoon_pricing_estimate_enabled(
@@ -5829,16 +5858,18 @@ def _fold_usage_snapshot(row, snap, r, since, until, pricing_on=None, also=None,
     # _row_cost 按行记忆（见「行级结果记忆」）：同一个视图里这一行只算一次，
     # 第二个视图直接取上次的结果；pricing 是本次扫描的价表代次。
     cost = _row_cost(row, pricing, pricing_on)
-    if outcome != "client_aborted":
+    if outcome != "client_aborted" and not row.get("_agg"):
         # 折进去的每一行都把「用到的价」记进状态指纹（中止行只记 errors，
         # 不碰价，所以不记）。记的是这次折叠真正读到的价，价表无关的变动
         # 因此不再判废这条状态（见「用到的价」状态指纹一节）。
         _priced_note(priced, row, cost, pricing)
     model = wb_stats_alias.canonical(row.get("model"), table=_pricing_aliases(pricing))
     targets = (snap,) if not also else (snap,) + tuple(also)
+    n = int(row.get("_agg_count") or 1)
+    missing_n = int(row.get("_agg_cost_missing_n") or (0 if cost["known"] else n))
     if outcome != "completed":
         for tgt in targets:
-            tgt["errors"] += 1
+            tgt["errors"] += n
             # Credit is money already spent: a request that failed after the
             # upstream had billed for it still consumed credit, so it is summed
             # here exactly like the analytics page sums it. Token totals keep
@@ -5846,7 +5877,7 @@ def _fold_usage_snapshot(row, snap, r, since, until, pricing_on=None, also=None,
             # abort is skipped because its usage block is incomplete.
             if outcome != "client_aborted":
                 tgt["credit"] += (row.get("credit") or 0)
-                _fold_cost(tgt, cost, model)
+                _fold_cost(tgt, cost, model, missing_count=missing_n)
         return
     # Read each tracked field once: the row lands in four buckets below and
     # every one of them walks the same fields.
@@ -5858,10 +5889,10 @@ def _fold_usage_snapshot(row, snap, r, since, until, pricing_on=None, also=None,
     known = cost["known"]
     cny = cost["cny"] if known else 0.0
     for tgt in targets:
-        tgt["requests"] += 1
+        tgt["requests"] += n
         for k, value in present:
             tgt[k] += value
-        _fold_cost(tgt, cost, model)
+        _fold_cost(tgt, cost, model, missing_count=missing_n)
         per = tgt["by_model"].setdefault(m, {"requests": 0, "accounts": {}, "cost_cny": 0.0, **{k: 0 for k in USAGE_FIELDS}})
         per_realm = tgt["by_model_realm"].setdefault(m, {}).setdefault(
             rr, {"requests": 0, "accounts": {}, "cost_cny": 0.0, **{k: 0 for k in USAGE_FIELDS}})
@@ -5871,18 +5902,28 @@ def _fold_usage_snapshot(row, snap, r, since, until, pricing_on=None, also=None,
                                            "cost_cny": 0.0,
                                            **{k: 0 for k in USAGE_FIELDS}}))
         for bucket in (per, per_realm, per_acct):
-            bucket["requests"] += 1
+            bucket["requests"] += n
             for k, value in present:
                 bucket[k] += value
             if known:
                 bucket["cost_cny"] += cny
             if acct_id:
                 accounts = bucket["accounts"]
-                accounts[acct_id] = accounts.get(acct_id, 0) + 1
+                accounts[acct_id] = accounts.get(acct_id, 0) + n
 
 
 _usage_snap_state = {}
 _usage_snap_state_lock = threading.Lock()
+
+
+def _scan_batch_is_probe():
+    batch = getattr(_usage_scan_local, "batch", None)
+    return batch is not None and batch[0] == 0
+
+
+def _pruned_stamp_token():
+    stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
+    return list(stamp) if stamp is not None else None
 
 
 def _usage_snap_state_advance(r, pricing_on):
@@ -5913,10 +5954,12 @@ def _usage_snap_state_advance(r, pricing_on):
                                         "tail": b"", "days": {}, "days_floor": None,
                                         "hours_floor_at": None,
                                         "hits": [], "hits_overflow": False,
-                                        "stats_key": None}
+                                        "stats_key": None,
+                                        "pruned_stamp": None, "pruned_loaded": False}
     pricing = _pricing_inputs(pricing_on)
     realm = _realm_inputs()
     log_key = _usage_log_key()
+    pruned_stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
     # 重折时状态指纹从这份空记录重新长起；总开关关着 / 价表读不出来时
     # 记 None（折叠没读任何价，判定侧只认「记录也是 None」这一种一致）。
     fresh = _pricing_record_new() if (pricing is not None
@@ -5926,14 +5969,17 @@ def _usage_snap_state_advance(r, pricing_on):
         if not _usage_cache_adopt_snapshot(r, state, log_key, pricing, realm):
             state.update({"snap": _empty_stats(), "offset": 0, "tail": b"",
                           "days": {}, "days_floor": None, "hours_floor_at": None,
-                          "hits": [], "hits_overflow": False, "pricing": fresh})
+                          "hits": [], "hits_overflow": False, "pricing": fresh,
+                          "pruned_stamp": pruned_stamp, "pruned_loaded": False})
     elif (not _pricing_used_unchanged(state["pricing"], pricing)
             or state["realm"] != realm
             or state.get("stats_key") != _pricing_stats_key(pricing)
+            or state.get("pruned_stamp") != pruned_stamp
             or not _log_resume_ok(state, log_key)):
         state.update({"snap": _empty_stats(), "offset": 0, "tail": b"",
                       "days": {}, "days_floor": None, "hours_floor_at": None,
-                      "hits": [], "hits_overflow": False, "pricing": fresh})
+                      "hits": [], "hits_overflow": False, "pricing": fresh,
+                      "pruned_stamp": pruned_stamp, "pruned_loaded": False})
     state.update({"realm": realm, "key": log_key,
                   "stats_key": _pricing_stats_key(pricing)})
     return pricing
@@ -5953,7 +5999,8 @@ def _usage_snap_state_cold(r, pricing_on):
     桶之和本就是同一批行、同一个求和口径，见两个冷路径函数的 docstring）。
     """
     _usage_snap_state_advance(r, pricing_on)
-    return _usage_snap_state[r]["offset"] <= 0
+    st = _usage_snap_state[r]
+    return st["offset"] <= 0 and not (st.get("pruned_loaded") and st.get("pruned_stamp") is not None)
 
 
 def _fold_snapshot_state(row, state, r, pricing_on, pricing):
@@ -5978,11 +6025,16 @@ def _usage_snap_state_ready(r, pricing_on):
     state = _usage_snap_state[r]
     priced = state["pricing"]
 
-    offset, error = _scan_usage_from(state["offset"], lambda row:
-        _fold_snapshot_state(row, state, r, pricing_on, pricing))
+    offset, error = _scan_usage_from(
+        state["offset"],
+        lambda row: _fold_snapshot_state(row, state, r, pricing_on, pricing),
+        skip_pruned=bool(state.get("pruned_loaded")))
     if error is None:
         state["offset"] = offset
         state["tail"] = _log_tail_signature(offset)
+        if not _scan_batch_is_probe():
+            state["pruned_loaded"] = True
+            state["pruned_stamp"] = wb_usage_io.pruned_stamp(USAGE_LOG)
         _pricing_record_close(priced, pricing)
     return state, offset, error
 
@@ -6603,18 +6655,19 @@ def _usage_timeseries_scan(realm, lo, hi, step):
             "total_tokens": 0, "credit": 0.0,
         })
         outcome = row_outcome(row)
+        n = int(row.get("_agg_count") or 1)
         if outcome == "completed":
-            bucket["requests"] += 1
+            bucket["requests"] += n
             for field in ("prompt_tokens", "completion_tokens",
                           "reasoning_tokens", "cached_tokens",
                           "total_tokens"):
                 bucket[field] += (row.get(field) or 0)
         else:
-            bucket["errors"] += 1
+            bucket["errors"] += n
         credit = row.get("credit") or 0
         if outcome != "client_aborted":
             bucket["credit"] += credit
-        if credit > 0:
+        if credit > 0 and not row.get("_agg"):
             seq = -credit_seq
             credit_seq += 1
             if len(credits) < _SERIES_CREDITS_KEEP:
@@ -7670,7 +7723,7 @@ def _versioned_recent_reply(query_key, revision):
 
 
 def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=None,
-                 outcome=None):
+                 outcome=None, max_rows=None):
     """Paginated rows from the tail of the log (page 1 is latest).
 
     Reading backward in chunks keeps this in the millisecond range while
@@ -7684,6 +7737,9 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
     时走 _recent_scan_filtered()：从尾部边读边匹配，读够 page*limit 条命中就停。
     响应里额外给出 scanned（检查过多少行）与 total_exact（total 是不是下界），
     面板据此把「共 N 条」写成「已扫描 M 行 · 命中 N 条」，不假装自己知道全量。
+
+    max_rows（None 或 <=0 表示不限）限制「请求列表」最多展示最近多少条记录：
+    不影响聚合统计或日志写入，仅把分页上限与读取边界封顶在最近 N 条内。
     """
     try:
         limit = max(1, int(limit))
@@ -7693,6 +7749,10 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
         page = max(1, int(page))
     except Exception:
         page = 1
+    try:
+        cap_rows = max(0, int(max_rows)) if max_rows is not None else 0
+    except Exception:
+        cap_rows = 0
     realm = realm_scope(realm)
     filters = {}
     if account:
@@ -7705,14 +7765,20 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
         filters["outcome"] = str(outcome)
     scanned = None
     total_exact = True
+    capped = False
+    raw_total = None
     if filters:
-        matches, scanned, truncated = _recent_scan_filtered(realm, page * limit, filters)
+        want = min(page * limit, cap_rows) if cap_rows > 0 else page * limit
+        matches, scanned, truncated = _recent_scan_filtered(realm, want, filters)
+        if cap_rows > 0 and len(matches) >= cap_rows:
+            matches = matches[:cap_rows]
+            capped = True
         total = len(matches)
         total_exact = not truncated
         total_pages = max(1, (total + limit - 1) // limit)
         # 截断时最后一条命中的行后面可能还藏着更多：多给一页，让「下一页」把
-        # 剩下的读出来；读不满一页时前端就知道到头了。
-        if truncated and total and total % limit == 0:
+        # 剩下的读出来；已触及 max_rows 上限或读不满一页时则到头。
+        if truncated and not capped and total and total % limit == 0:
             total_pages += 1
         page = min(page, total_pages)
         start_idx = (page - 1) * limit
@@ -7721,17 +7787,25 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
         index = _recent_index_ready(realm_filtered=bool(realm))
         page_rows = None
         if index is not None:
-            total = _recent_index_total(index, realm)
+            raw_total = _recent_index_total(index, realm)
+            capped = cap_rows > 0 and raw_total > cap_rows
+            total = cap_rows if capped else raw_total
             total_pages = max(1, (total + limit - 1) // limit) if total > 0 else 1
             page = min(page, total_pages)
             page_rows = _recent_index_page(index, realm, page, limit)
             if page_rows is None:
                 index = None
         if index is None:
-            total = count_usage_rows(realm)
+            raw_total = count_usage_rows(realm)
+            capped = cap_rows > 0 and raw_total > cap_rows
+            total = cap_rows if capped else raw_total
             total_pages = max(1, (total + limit - 1) // limit) if total > 0 else 1
             page = min(page, total_pages)
             page_rows = _recent_backward_page(realm, page, limit)
+        if capped:
+            remain = max(0, cap_rows - (page - 1) * limit)
+            if len(page_rows) > remain:
+                page_rows = page_rows[:remain]
     # Equivalent-token cost per row at OpenRouter list prices, computed here
     # so every consumer of /usage/recent gets the same number. Each row is
     # priced against the version that was in force when it happened, and says
@@ -7771,6 +7845,9 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
                                  else None)
     return {
         "total": total,
+        "raw_total": raw_total,
+        "max_rows": cap_rows,
+        "capped": capped,
         "page": page,
         "limit": limit,
         "total_pages": total_pages,
@@ -8849,6 +8926,7 @@ def _fold_usage_by_account(row, buckets):
     """
     if row.get("error"):
         return
+    n = int(row.get("_agg_count") or 1)
     key = row.get("account") or "(unattributed)"
     bucket = buckets.get(key)
     if bucket is None:
@@ -8857,7 +8935,7 @@ def _fold_usage_by_account(row, buckets):
             "completion_tokens": 0, "reasoning_tokens": 0,
             "cached_tokens": 0, "total_tokens": 0, "models": {},
         }
-    bucket["requests"] += 1
+    bucket["requests"] += n
     bucket["prompt_tokens"] += row.get("prompt_tokens") or 0
     bucket["completion_tokens"] += row.get("completion_tokens") or 0
     bucket["reasoning_tokens"] += row.get("reasoning_tokens") or 0
@@ -8865,7 +8943,7 @@ def _fold_usage_by_account(row, buckets):
     bucket["total_tokens"] += row.get("total_tokens") or 0
     model = row.get("model") or "?"
     models = bucket["models"]
-    models[model] = models.get(model, 0) + 1
+    models[model] = models.get(model, 0) + n
 
 
 def _usage_by_account_buckets():
@@ -8877,26 +8955,36 @@ def _usage_by_account_buckets():
     """
     with _byacct_state_lock:
         log_key = _usage_log_key()
+        pruned_stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
         if _byacct_state["buckets"] is None:
             # 全新状态（进程刚起来）：先问 checkpoint，问不到才从零折起。
             if not _usage_cache_adopt_by_account(_byacct_state, log_key):
-                _byacct_state.update({"buckets": {}, "offset": 0, "tail": b""})
-        elif not _log_resume_ok(_byacct_state, log_key):
-            _byacct_state.update({"buckets": {}, "offset": 0, "tail": b""})
+                _byacct_state.update({"buckets": {}, "offset": 0, "tail": b"",
+                                      "pruned_stamp": pruned_stamp,
+                                      "pruned_loaded": False})
+        elif (_byacct_state.get("pruned_stamp") != pruned_stamp
+                or not _log_resume_ok(_byacct_state, log_key)):
+            _byacct_state.update({"buckets": {}, "offset": 0, "tail": b"",
+                                  "pruned_stamp": pruned_stamp,
+                                  "pruned_loaded": False})
         _byacct_state["key"] = log_key
         offset, error = _scan_usage_from(
             _byacct_state["offset"],
-            lambda row: _fold_usage_by_account(row, _byacct_state["buckets"]))
+            lambda row: _fold_usage_by_account(row, _byacct_state["buckets"]),
+            skip_pruned=bool(_byacct_state.get("pruned_loaded")))
         buckets = _byacct_state["buckets"]
         if error is None:
             _byacct_state["offset"] = offset
             _byacct_state["tail"] = _log_tail_signature(offset)
+            _byacct_state["pruned_loaded"] = True
+            _byacct_state["pruned_stamp"] = pruned_stamp
         else:
             # The row that stopped the fold may have half applied
             # itself, so this view starts over next call - the full
             # scan it replaces does the same on every call.
             log("usage_by_account failed: %s" % error)
-            _byacct_state.update({"buckets": {}, "offset": 0, "tail": b""})
+            _byacct_state.update({"buckets": {}, "offset": 0, "tail": b"",
+                                  "pruned_stamp": None, "pruned_loaded": False})
         out = {k: dict(v) for k, v in buckets.items()}
     if error is None:
         _usage_cache_maybe_save("by_account", offset)
@@ -9017,7 +9105,7 @@ def _advance_model_credit_buckets(state, inputs, log_key, since, until, recent=F
             or not _log_resume_ok(state, log_key)):
         state.clear()
         state.update(fingerprint=fingerprint, offset=0, tail=b"", key=log_key,
-                     buckets={}, max_at=0)
+                     buckets={}, max_at=0, pruned_loaded=False)
     buckets = state["buckets"]
     if recent:
         floor = _local_day_key(since)
@@ -9031,28 +9119,38 @@ def _advance_model_credit_buckets(state, inputs, log_key, since, until, recent=F
         if ((since is not None and at < since) or (until is not None and at > until)
                 or not isinstance(model, str) or not model):
             return
-        values = _analytics_row_values(row)
         try:
-            tokens = _model_credit_sample_tokens(row, row_outcome(row), values)
-            if not tokens or not math.isfinite(tokens):
-                return
+            if row.get("_agg"):
+                tokens = row.get("_credit_sample_tokens") or 0
+                credits = row.get("_credit_sample_credits") or 0
+                cnt = int(row.get("_credit_sample_n") or 0)
+                if not tokens or not math.isfinite(tokens) or cnt <= 0:
+                    return
+            else:
+                values = _analytics_row_values(row)
+                tokens = _model_credit_sample_tokens(row, row_outcome(row), values)
+                credits = values[5]
+                cnt = 1
+                if not tokens or not math.isfinite(tokens):
+                    return
             day = _local_day_key(at)
         except (TypeError, ValueError, OverflowError, OSError):
             return
         bucket = buckets.setdefault(day, {})
         key = row_realm(row), model
         old_tokens, old_credits, count = bucket.get(key, (0, 0, 0))
-        bucket[key] = old_tokens + tokens, old_credits + values[5], count + 1
+        bucket[key] = old_tokens + tokens, old_credits + credits, count + cnt
         state["max_at"] = max(state["max_at"], at)
 
     offset, error = _scan_usage_from(
         state["offset"], fold,
         skip_raw=lambda raw: _line_outside_window_bytes(raw, since, until),
-        bounds=(since, until))
+        bounds=(since, until), skip_pruned=bool(state.get("pruned_loaded")))
     if error is not None:
         state.clear()
         raise error
-    state.update(offset=offset, tail=_log_tail_signature(offset), key=log_key, since=since)
+    state.update(offset=offset, tail=_log_tail_signature(offset), key=log_key,
+                 since=since, pruned_loaded=True)
     return buckets
 
 
@@ -9065,7 +9163,8 @@ def model_credit_trend(realm, days=None, *, since=None, until=None, rolling=Fals
     last = _local_day_key(until if until is not None else now)
     recent_floor = _local_midnight(now, days_back=31)
     with _model_credit_trend_lock:
-        inputs = (USAGE_LOG, _realm_inputs(), wb_time.enabled(), time.tzname)
+        inputs = (USAGE_LOG, _realm_inputs(), wb_time.enabled(), time.tzname,
+                  wb_usage_io.pruned_stamp(USAGE_LOG))
         log_key = _usage_log_key()
         recent = _model_credit_trend_state
         exact = _model_credit_window_state
@@ -9154,7 +9253,7 @@ def _analytics_row_values(row):
             row.get("elapsed_ms"))
 
 
-def _feed_analytics(stat_obj, vals, is_err, cost_cny):
+def _feed_analytics(stat_obj, vals, is_err, cost_cny, counts=None):
     """Fold one row's numbers into one analytics stat object.
 
     Token totals follow actual consumption, so a request that failed after the
@@ -9164,10 +9263,11 @@ def _feed_analytics(stat_obj, vals, is_err, cost_cny):
     _new_analytics_stat(), so the sum is exactly what the guarded
     `if cost["known"]` used to leave behind.
     """
+    n, ttft_n, speed_n, elapsed_n = counts if counts is not None else (1, 1, 1, 1)
     if is_err:
-        stat_obj["errors"] += 1
+        stat_obj["errors"] += n
     else:
-        stat_obj["requests"] += 1
+        stat_obj["requests"] += n
     stat_obj["prompt_tokens"] += vals[0]
     stat_obj["completion_tokens"] += vals[1]
     stat_obj["reasoning_tokens"] += vals[2]
@@ -9175,18 +9275,18 @@ def _feed_analytics(stat_obj, vals, is_err, cost_cny):
     stat_obj["total_tokens"] += vals[4]
     stat_obj["credit"] += vals[5]
     stat_obj["cost_cny"] += cost_cny
-    if vals[6]:
+    if vals[6] and ttft_n > 0:
         stat_obj["ttft_sum"] += vals[6]
-        stat_obj["ttft_n"] += 1
-    if vals[7]:
+        stat_obj["ttft_n"] += ttft_n
+    if vals[7] and speed_n > 0:
         stat_obj["speed_sum"] += vals[7]
-        stat_obj["speed_n"] += 1
-    if vals[8]:
+        stat_obj["speed_n"] += speed_n
+    if vals[8] and elapsed_n > 0:
         stat_obj["elapsed_sum"] += vals[8]
-        stat_obj["elapsed_n"] += 1
+        stat_obj["elapsed_n"] += elapsed_n
 
 
-def _bump_analytics_models(tgt, m_id, vals, is_err, cost_cny):
+def _bump_analytics_models(tgt, m_id, vals, is_err, cost_cny, count=1):
     """Fold one row into one {model: {...}} bucket.
 
     Model distribution counts successful requests only: a failed call
@@ -9198,7 +9298,7 @@ def _bump_analytics_models(tgt, m_id, vals, is_err, cost_cny):
     tm = tgt.get(m_id)
     if tm is None:
         tm = tgt[m_id] = {"requests": 0, "tokens": 0, "reasoning": 0, "cost_cny": 0.0}
-    tm["requests"] += 1
+    tm["requests"] += count
     tm["tokens"] += vals[4]
     tm["reasoning"] += vals[2]
     tm["cost_cny"] += cost_cny
@@ -9240,10 +9340,27 @@ def _fold_usage_analytics(row, realm, maps, half, pricing_on=None, also=None,
     is_err = outcome != "completed"
     cost = _row_cost(row, pricing, pricing_on)
     # 折进去的每一行都把「用到的价」记进状态指纹（中止行在上面整行跳过）。
-    _priced_note(priced, row, cost, pricing)
+    if not row.get("_agg"):
+        _priced_note(priced, row, cost, pricing)
     cost_cny = cost["cny"] if cost["known"] else 0.0
     vals = _analytics_row_values(row)
-    sample_tokens = _model_credit_sample_tokens(row, outcome, vals)
+    if row.get("_agg"):
+        n = int(row.get("_agg_count") or 1)
+        counts = (
+            n,
+            int(row.get("_ttft_n") or 0),
+            int(row.get("_speed_n") or 0),
+            int(row.get("_elapsed_n") or 0),
+        )
+        sample_tokens = row.get("_credit_sample_tokens") or 0
+        sample_credits = row.get("_credit_sample_credits") or 0
+        sample_reqs = int(row.get("_credit_sample_n") or 0)
+    else:
+        n = 1
+        counts = None
+        sample_tokens = _model_credit_sample_tokens(row, outcome, vals)
+        sample_credits = vals[5]
+        sample_reqs = 1 if sample_tokens else 0
     acct_uid = row.get("account") or "(unattributed)"
     m_id = wb_stats_alias.canonical(row.get("model"), table=_pricing_aliases(pricing)) or "(unknown)"
     # A row written before this feature existed has no `key` field at all; a
@@ -9259,7 +9376,7 @@ def _fold_usage_analytics(row, realm, maps, half, pricing_on=None, also=None,
     if also is not None:
         targets.extend(also)
     for tgt, (stat_key, models_key) in targets:
-        _feed_analytics(tgt["summary"], vals, is_err, cost_cny)
+        _feed_analytics(tgt["summary"], vals, is_err, cost_cny, counts=counts)
 
         entry = tgt["accts"].get(acct_uid)
         if entry is None:
@@ -9271,19 +9388,19 @@ def _fold_usage_analytics(row, realm, maps, half, pricing_on=None, also=None,
                 stat_key: _new_analytics_stat(),
                 models_key: {},
             }
-        _feed_analytics(entry[stat_key], vals, is_err, cost_cny)
-        _bump_analytics_models(entry[models_key], m_id, vals, is_err, cost_cny)
+        _feed_analytics(entry[stat_key], vals, is_err, cost_cny, counts=counts)
+        _bump_analytics_models(entry[models_key], m_id, vals, is_err, cost_cny, count=n)
 
         model = tgt["models"].get(m_id)
         if model is None:
             model = tgt["models"][m_id] = {"model": m_id,
                                            stat_key: _new_analytics_model_stat()}
         model_stat = model[stat_key]
-        _feed_analytics(model_stat, vals, is_err, cost_cny)
-        if sample_tokens:
+        _feed_analytics(model_stat, vals, is_err, cost_cny, counts=counts)
+        if sample_tokens and sample_reqs > 0:
             model_stat["credit_sample_tokens"] += sample_tokens
-            model_stat["credit_sample_credits"] += vals[5]
-            model_stat["credit_sample_requests"] += 1
+            model_stat["credit_sample_credits"] += sample_credits
+            model_stat["credit_sample_requests"] += sample_reqs
 
         km = tgt["keys"].get(k_id)
         if km is None:
@@ -9298,11 +9415,11 @@ def _fold_usage_analytics(row, realm, maps, half, pricing_on=None, also=None,
                 "realms": {},
                 "last_at": 0,
             }
-        km["realms"][k_realm] = km["realms"].get(k_realm, 0) + 1
+        km["realms"][k_realm] = km["realms"].get(k_realm, 0) + n
         if at and at > km["last_at"]:
             km["last_at"] = at
-        _feed_analytics(km[stat_key], vals, is_err, cost_cny)
-        _bump_analytics_models(km[models_key], m_id, vals, is_err, cost_cny)
+        _feed_analytics(km[stat_key], vals, is_err, cost_cny, counts=counts)
+        _bump_analytics_models(km[models_key], m_id, vals, is_err, cost_cny, count=n)
 
 
 _analytics_state = {}
@@ -9359,10 +9476,13 @@ def _analytics_state_advance(realm, pricing_on=None):
                                            "days_floor": None, "max_at": 0,
                                            "hours_keep": True,
                                            "hits": [], "hits_overflow": False,
-                                           "stats_key": None}
+                                           "stats_key": None,
+                                           "pruned_stamp": None,
+                                           "pruned_loaded": False}
     pricing = _pricing_inputs(pricing_on)
     realm_inputs = _realm_inputs()
     log_key = _usage_log_key()
+    pruned_stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
     fresh = _pricing_record_new() if (pricing is not None
                                       and pricing[0]) else None
     if state["key"] is None:
@@ -9370,14 +9490,17 @@ def _analytics_state_advance(realm, pricing_on=None):
         if not _usage_cache_adopt_analytics(realm, state, log_key, pricing, realm_inputs):
             state.update({"maps": _new_analytics_maps(), "offset": 0, "tail": b"",
                           "days": {}, "days_floor": None, "max_at": 0,
-                          "hits": [], "hits_overflow": False, "pricing": fresh})
+                          "hits": [], "hits_overflow": False, "pricing": fresh,
+                          "pruned_stamp": pruned_stamp, "pruned_loaded": False})
     elif (not _pricing_used_unchanged(state["pricing"], pricing)
             or state["realm"] != realm_inputs
             or state.get("stats_key") != _pricing_stats_key(pricing)
+            or state.get("pruned_stamp") != pruned_stamp
             or not _log_resume_ok(state, log_key)):
         state.update({"maps": _new_analytics_maps(), "offset": 0, "tail": b"",
                       "days": {}, "days_floor": None, "max_at": 0,
-                      "hits": [], "hits_overflow": False, "pricing": fresh})
+                      "hits": [], "hits_overflow": False, "pricing": fresh,
+                      "pruned_stamp": pruned_stamp, "pruned_loaded": False})
     state.update({"realm": realm_inputs, "key": log_key,
                   "stats_key": _pricing_stats_key(pricing)})
     return pricing
@@ -9391,7 +9514,8 @@ def _analytics_state_cold(realm, pricing_on=None):
     0，下一个 all-time 半的请求照样从零折到文件尾），重折之后两边字节一致。
     """
     _analytics_state_advance(realm, pricing_on)
-    return _analytics_state[realm]["offset"] <= 0
+    st = _analytics_state[realm]
+    return st["offset"] <= 0 and not (st.get("pruned_loaded") and st.get("pruned_stamp") is not None)
 
 
 def _fold_analytics_state(row, state, realm, pricing_on, pricing):
@@ -9426,11 +9550,16 @@ def _analytics_state_ready(realm, pricing_on=None):
     state = _analytics_state[realm]
     priced = state["pricing"]
 
-    offset, error = _scan_usage_from(state["offset"], lambda row:
-        _fold_analytics_state(row, state, realm, pricing_on, pricing))
+    offset, error = _scan_usage_from(
+        state["offset"],
+        lambda row: _fold_analytics_state(row, state, realm, pricing_on, pricing),
+        skip_pruned=bool(state.get("pruned_loaded")))
     if error is None:
         state["offset"] = offset
         state["tail"] = _log_tail_signature(offset)
+        if not _scan_batch_is_probe():
+            state["pruned_loaded"] = True
+            state["pruned_stamp"] = wb_usage_io.pruned_stamp(USAGE_LOG)
         _pricing_record_close(priced, pricing)
     return state, offset, error
 
@@ -10653,13 +10782,14 @@ def _feed_series_bucket(bucket, row):
     累加。
     """
     outcome = row_outcome(row)
+    n = int(row.get("_agg_count") or 1)
     if outcome == "completed":
-        bucket["requests"] += 1
+        bucket["requests"] += n
         for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens",
                       "cached_tokens", "total_tokens"):
             bucket[field] += (row.get(field) or 0)
     else:
-        bucket["errors"] += 1
+        bucket["errors"] += n
     if outcome != "client_aborted":
         bucket["credit"] += (row.get("credit") or 0)
 
@@ -10791,27 +10921,36 @@ def _usage_series_state_ready(r):
             "minutes": {}, "minutes_from": None,
             "hits": [], "hits_overflow": False,
             "offset": 0, "key": None, "realm": None, "tail": b"",
-            "history_days": history}
+            "history_days": history,
+            "pruned_stamp": None, "pruned_loaded": False}
     realm = _realm_inputs()
     log_key = _usage_log_key()
+    pruned_stamp = wb_usage_io.pruned_stamp(USAGE_LOG)
     if state["key"] is None:
         # 全新状态（进程刚起来）：先问 checkpoint，问不到才从零折起。
         if not _usage_cache_adopt_series(r, state, log_key, realm):
             state.update({"days": {}, "days_floor": None, "max_at": 0,
                           "credits": [], "minutes": {}, "minutes_from": None,
                           "hits": [], "hits_overflow": False,
-                          "offset": 0, "tail": b""})
-    elif state["realm"] != realm or not _log_resume_ok(state, log_key):
+                          "offset": 0, "tail": b"",
+                          "pruned_stamp": pruned_stamp, "pruned_loaded": False})
+    elif (state["realm"] != realm or state.get("pruned_stamp") != pruned_stamp
+            or not _log_resume_ok(state, log_key)):
         state.update({"days": {}, "days_floor": None, "max_at": 0,
                       "credits": [], "minutes": {}, "minutes_from": None,
                       "hits": [], "hits_overflow": False,
-                      "offset": 0, "tail": b""})
+                      "offset": 0, "tail": b"",
+                      "pruned_stamp": pruned_stamp, "pruned_loaded": False})
     state.update({"realm": realm, "key": log_key})
     offset, error = _scan_usage_from(
-        state["offset"], lambda row: _fold_usage_series(row, r, state))
+        state["offset"], lambda row: _fold_usage_series(row, r, state),
+        skip_pruned=bool(state.get("pruned_loaded")))
     if error is None:
         state["offset"] = offset
         state["tail"] = _log_tail_signature(offset)
+        if not _scan_batch_is_probe():
+            state["pruned_loaded"] = True
+            state["pruned_stamp"] = pruned_stamp
         # 折叠途中的剪枝是按上限触发的，收尾再剪一次，落盘的环就是保留窗口
         # 以内的那一批（状态不折时这里也不花时间：环大小 <= 上限）。
         _prune_series_minutes(state)
@@ -11446,11 +11585,14 @@ def _apply_archive_rollup(readers, segment, chunks):
     tail = _log_tail_signature(end)
     if tail is None:
         return False
+    pruned_exists = wb_usage_io.pruned_stamp(USAGE_LOG) is not None
     advanced = False
     for (name, lock, states, _), chunk in zip(readers, chunks):
         with lock:
             state = states.get(None)
             if state is None or state["offset"] != start or state["realm"] != realm:
+                continue
+            if start == 0 and pruned_exists and not state.get("pruned_loaded"):
                 continue
             if name != "series" and (
                     state.get("stats_key") != _pricing_stats_key(pricing)
@@ -11535,7 +11677,244 @@ def _warm_usage_board(stop, progress):
         stop.wait(0.01)
 
 
+_last_auto_prune_at = 0.0
+_AUTO_PRUNE_INTERVAL_SECONDS = 6 * 3600
+
+
+class _PrunedUsageAggregator:
+    """Compact hourly summary accumulator for dropped usage.jsonl rows."""
+
+    def __init__(self, pricing=None, existing_rows=()):
+        self.pricing = pricing
+        self.buckets = {}
+        for row in existing_rows:
+            self.add(row)
+
+    def add(self, row):
+        if not isinstance(row, dict):
+            return
+        outcome = row_outcome(row)
+        at = row.get("at")
+        has_at = isinstance(at, (int, float)) and math.isfinite(at)
+        hour_epoch = int(at // 3600) * 3600 if has_at else 0
+        at_val = float(at) if has_at else 0.0
+        at_min = row.get("_agg_at_min") if row.get("_agg") else at_val
+        if not isinstance(at_min, (int, float)) or not math.isfinite(at_min):
+            at_min = at_val
+
+        realm = row_realm(row) or ""
+        model = row.get("model") or ""
+        account = row.get("account") or ""
+        key_sentinel = None if "key" not in row else (row.get("key") or "")
+
+        if row.get("_agg"):
+            count = int(row.get("_agg_count") or 1)
+            cost_cny = float(row.get("_agg_cost_cny") or 0.0)
+            cost_known = bool(row.get("_agg_cost_known"))
+            missing_n = int(row.get("_agg_cost_missing_n") or 0)
+            ttft_sum = float(row.get("ttft_ms") or 0.0)
+            ttft_n = int(row.get("_ttft_n") or 0)
+            speed_sum = float(row.get("tokens_per_sec") or 0.0)
+            speed_n = int(row.get("_speed_n") or 0)
+            elapsed_sum = float(row.get("elapsed_ms") or 0.0)
+            elapsed_n = int(row.get("_elapsed_n") or 0)
+            sample_tokens = int(row.get("_credit_sample_tokens") or 0)
+            sample_credits = float(row.get("_credit_sample_credits") or 0.0)
+            sample_n = int(row.get("_credit_sample_n") or 0)
+        else:
+            count = 1
+            if outcome == "client_aborted":
+                cost_known = False
+                cost_cny = 0.0
+                missing_n = 0
+            else:
+                cost = _row_cost(row, self.pricing, True)
+                cost_known = bool(cost.get("known"))
+                cost_cny = float(cost.get("cny") or 0.0) if cost_known else 0.0
+                missing_n = 0 if cost_known else 1
+            ttft_v = row.get("ttft_ms") or 0
+            ttft_sum = float(ttft_v) if ttft_v else 0.0
+            ttft_n = 1 if ttft_v else 0
+            speed_v = row.get("tokens_per_sec") or 0
+            speed_sum = float(speed_v) if speed_v else 0.0
+            speed_n = 1 if speed_v else 0
+            elapsed_v = row.get("elapsed_ms") or 0
+            elapsed_sum = float(elapsed_v) if elapsed_v else 0.0
+            elapsed_n = 1 if elapsed_v else 0
+            vals = _analytics_row_values(row)
+            sample_tokens = int(_model_credit_sample_tokens(row, outcome, vals) or 0)
+            sample_credits = float(vals[5] or 0.0) if sample_tokens else 0.0
+            sample_n = 1 if sample_tokens else 0
+
+        bkey = (hour_epoch, realm, model, account, key_sentinel, outcome, cost_known)
+        bucket = self.buckets.get(bkey)
+        if bucket is None:
+            bucket = self.buckets[bkey] = {
+                "_agg": True,
+                "_agg_count": 0,
+                "_agg_at_min": at_min,
+                "at": at_val,
+                "iso": row.get("iso") or "",
+                "realm": realm,
+                "model": model,
+                "account": account,
+                "outcome": outcome,
+                "error": outcome != "completed",
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "reasoning_tokens": 0,
+                "cached_tokens": 0,
+                "total_tokens": 0,
+                "credit": 0.0,
+                "ttft_ms": 0.0,
+                "_ttft_n": 0,
+                "tokens_per_sec": 0.0,
+                "_speed_n": 0,
+                "elapsed_ms": 0.0,
+                "_elapsed_n": 0,
+                "_credit_sample_tokens": 0,
+                "_credit_sample_credits": 0.0,
+                "_credit_sample_n": 0,
+                "_agg_cost_cny": 0.0,
+                "_agg_cost_known": cost_known,
+                "_agg_cost_missing_n": 0,
+                "_has_key": key_sentinel is not None,
+                "_key_val": key_sentinel or "",
+            }
+        bucket["_agg_count"] += count
+        if has_at and (bucket["at"] == 0.0 or at_val >= bucket["at"]):
+            bucket["at"] = at_val
+            if row.get("iso"):
+                bucket["iso"] = row["iso"]
+        if has_at and (bucket["_agg_at_min"] == 0.0 or at_min < bucket["_agg_at_min"]):
+            bucket["_agg_at_min"] = at_min
+        for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens",
+                      "cached_tokens", "total_tokens"):
+            bucket[field] += int(row.get(field) or 0)
+        bucket["credit"] += float(row.get("credit") or 0.0)
+        bucket["ttft_ms"] += ttft_sum
+        bucket["_ttft_n"] += ttft_n
+        bucket["tokens_per_sec"] += speed_sum
+        bucket["_speed_n"] += speed_n
+        bucket["elapsed_ms"] += elapsed_sum
+        bucket["_elapsed_n"] += elapsed_n
+        bucket["_credit_sample_tokens"] += sample_tokens
+        bucket["_credit_sample_credits"] += sample_credits
+        bucket["_credit_sample_n"] += sample_n
+        bucket["_agg_cost_cny"] += cost_cny
+        bucket["_agg_cost_missing_n"] += missing_n
+
+    def rows(self):
+        out = []
+        for bucket in self.buckets.values():
+            item = dict(bucket)
+            has_key = item.pop("_has_key", False)
+            key_val = item.pop("_key_val", "")
+            if has_key:
+                item["key"] = key_val
+            if not item.get("realm"):
+                item.pop("realm", None)
+            out.append(item)
+        out.sort(key=lambda r: r.get("at") or 0)
+        return out
+
+
+def _invalidate_usage_after_prune():
+    """Drop disk checkpoints and in-memory usage folds after log compaction."""
+    for path in [_usage_cache_path(), RECENT_INDEX_FILE] + [
+        _usage_cache_kind_path(kind) for kind in _USAGE_CACHE_KINDS
+    ]:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    with _usage_snap_state_lock:
+        _usage_snap_state.clear()
+    with _analytics_state_lock:
+        _analytics_state.clear()
+    with _series_state_lock:
+        _series_state.clear()
+    with _byacct_state_lock:
+        _byacct_state.update({"buckets": None, "offset": 0, "key": None, "tail": b"",
+                              "pruned_stamp": None, "pruned_loaded": False})
+    with _daily_usage_lock:
+        _daily_usage.update({"day": None, "totals": None, "credits": None,
+                             "models": None, "keytokens": None, "offset": 0,
+                             "key": None, "tail": None, "pruned_stamp": None,
+                             "pruned_loaded": False, "at": 0.0})
+    with _model_credit_trend_lock:
+        _model_credit_trend_state.clear()
+        _model_credit_window_state.clear()
+    with _snap_lock:
+        _snap_cache.clear()
+    with _analytics_lock:
+        _analytics_cache.clear()
+    with _byacct_lock:
+        _byacct_cache.update({"at": 0.0, "data": None})
+    with _series_lock:
+        _series_cache.clear()
+    with _perf_lock:
+        _perf_cache.clear()
+        _perf_state.clear()
+    with _recent_reply_lock:
+        _recent_replies.clear()
+    with _recent_index_lock:
+        _recent_index_restart(
+            _recent_index_state,
+            _recent_index_realm_map_json(_account_realm_map()),
+        )
+    with _count_lock:
+        _count_cache.clear()
+    with _count_state_lock:
+        _count_state.update({"offset": 0, "key": None, "tail": b"", "n": 0, "n_realm": {}})
+    if USAGE_BOARD is not None and hasattr(USAGE_BOARD, "reset"):
+        USAGE_BOARD.reset()
+
+
+def prune_usage_history(keep_days=None, keep_rows=None, now=None):
+    """Prune old rows from usage.jsonl/.segments while folding them into pruned rollup."""
+    cfg = wb_settings.usage_config(ACCOUNTS_DIR)
+    days = cfg["retention_days"] if keep_days is None else max(0, int(keep_days))
+    rows = cfg["retention_max_rows"] if keep_rows is None else max(0, int(keep_rows))
+    pricing = _pricing_inputs(True)
+    agg = _PrunedUsageAggregator(
+        pricing=pricing,
+        existing_rows=wb_usage_io.iter_pruned_rows(USAGE_LOG),
+    )
+    res = wb_usage_io.prune_usage_log(
+        USAGE_LOG,
+        keep_days=days,
+        keep_rows=rows,
+        now=now,
+        fold_dropped=agg.add,
+        commit_dropped=lambda: wb_usage_io.write_pruned_rows(USAGE_LOG, agg.rows()),
+    )
+    pruned_rows = int(res.get("pruned_rows") or 0)
+    kept_rows = int(res.get("kept_rows") or 0)
+    freed_bytes = int(res.get("freed_bytes") or 0)
+    if pruned_rows > 0:
+        _invalidate_usage_after_prune()
+        log("usage pruned: pruned=%d kept=%d freed=%dB"
+            % (pruned_rows, kept_rows, freed_bytes), tag="usage")
+    disk = wb_usage_io.usage_disk_bytes(USAGE_LOG)
+    if res.get("skipped"):
+        msg = "未启用保留上限，跳过清理"
+    elif pruned_rows > 0:
+        msg = "已归档清理 %d 条旧明细，保留 %d 条（释放 %.2f MB）" % (
+            pruned_rows, kept_rows, freed_bytes / (1024 * 1024))
+    else:
+        msg = "当前没有超出保留策略的旧明细（共 %d 条）" % kept_rows
+    return {
+        **res,
+        "retention_days": days,
+        "retention_max_rows": rows,
+        "disk": disk,
+        "message": msg,
+    }
+
+
 def _maintain_usage_archive(stop):
+    global _last_auto_prune_at
     limit = wb_usage_io.rotation_bytes()
     wb_usage_io.rotate(USAGE_LOG, limit)
     wb_usage_io.maintain_archive(USAGE_LOG, limit, stop)
@@ -11545,6 +11924,19 @@ def _maintain_usage_archive(stop):
             if not os.path.isfile(plain + ".rollup.gz"):
                 _get_archive_rollup(segment, stop)
                 break
+    if not stop.is_set():
+        cfg = wb_settings.usage_config(ACCOUNTS_DIR)
+        if cfg["retention_days"] > 0 or cfg["retention_max_rows"] > 0:
+            now_mono = time.monotonic()
+            if _last_auto_prune_at <= 0.0 or (now_mono - _last_auto_prune_at) >= _AUTO_PRUNE_INTERVAL_SECONDS:
+                _last_auto_prune_at = now_mono
+                try:
+                    prune_usage_history(
+                        keep_days=cfg["retention_days"],
+                        keep_rows=cfg["retention_max_rows"],
+                    )
+                except Exception as exc:
+                    log("usage auto prune failed: %s" % exc, level="WARN", tag="usage")
 
 
 def _board_series(lo, hi, step, realm=None):
@@ -12815,11 +13207,15 @@ def _usage_cache_adopt_snapshot(r, state, log_key, pricing, realm):
     overflow = entry.get("hits_overflow")
     if not _usage_cache_hits_ok(hits, overflow):
         return False
+    if entry.get("pruned_stamp") != _pruned_stamp_token():
+        return False
     offset, tail = position
     state.update({"snap": snap, "offset": offset, "tail": tail,
                   "days": days, "days_floor": floor,
                   "hours_floor_at": _hours_floor_on_adopt(days, hours_floor),
                   "hits": list(hits), "hits_overflow": overflow,
+                  "pruned_stamp": wb_usage_io.pruned_stamp(USAGE_LOG),
+                  "pruned_loaded": True,
                   # 「用到的价」记录跟着状态一起装进来：后续增量折叠继续往
                   # 这份记录里加，下一次判废拿它比对当前价表。
                   "pricing": _copy_pricing_record(entry.get("pricing"))})
@@ -12838,8 +13234,12 @@ def _usage_cache_adopt_by_account(state, log_key):
     buckets = entry.get("buckets")
     if not _usage_cache_buckets_ok(buckets):
         return False
+    if entry.get("pruned_stamp") != _pruned_stamp_token():
+        return False
     offset, tail = position
-    state.update({"buckets": buckets, "offset": offset, "tail": tail})
+    state.update({"buckets": buckets, "offset": offset, "tail": tail,
+                  "pruned_stamp": wb_usage_io.pruned_stamp(USAGE_LOG),
+                  "pruned_loaded": True})
     _usage_cache_note_adopted("by_account", offset)
     return True
 
@@ -12917,10 +13317,14 @@ def _usage_cache_adopt_analytics(realm, state, log_key, pricing, realm_inputs):
     overflow = entry.get("hits_overflow")
     if not _usage_cache_hits_ok(hits, overflow):
         return False
+    if entry.get("pruned_stamp") != _pruned_stamp_token():
+        return False
     offset, tail = position
     state.update({"maps": maps, "offset": offset, "tail": tail,
                   "days": days, "days_floor": floor, "max_at": max_at,
                   "hits": list(hits), "hits_overflow": overflow,
+                  "pruned_stamp": wb_usage_io.pruned_stamp(USAGE_LOG),
+                  "pruned_loaded": True,
                   "pricing": _copy_pricing_record(entry.get("pricing"))})
     _usage_cache_note_adopted("analytics", offset)
     return True
@@ -12957,6 +13361,8 @@ def _usage_cache_adopt_series(r, state, log_key, realm_inputs):
     overflow = entry.get("hits_overflow")
     if not _usage_cache_hits_ok(hits, overflow):
         return False
+    if entry.get("pruned_stamp") != _pruned_stamp_token():
+        return False
     if minutes is None:
         # 旧版 checkpoint（没有分钟环这个键）：这一份状态是能用的（日/小时桶
         # 与 credits 都在），只是分钟环要从采用点之后才开始折。把完整线记成
@@ -12970,7 +13376,9 @@ def _usage_cache_adopt_series(r, state, log_key, realm_inputs):
                   "credits": credits, "offset": offset, "tail": tail,
                   "minutes": _usage_cache_minutes_state(minutes),
                   "minutes_from": minutes_from,
-                  "hits": list(hits), "hits_overflow": overflow})
+                  "hits": list(hits), "hits_overflow": overflow,
+                  "pruned_stamp": wb_usage_io.pruned_stamp(USAGE_LOG),
+                  "pruned_loaded": True})
     _usage_cache_note_adopted("series", offset)
     return True
 
@@ -13050,7 +13458,7 @@ def _usage_cache_snapshot_entry(realm, state):
         # 这次折叠的归属冷进程复现不了（见 _realm_fold_reproducible）：写下去
         # 会被按新归属当成有效。宁可这次不写，等池就绪/重载后再写。
         return None
-    return {"realm": realm, "offset": offset,
+    entry = {"realm": realm, "offset": offset,
             "key": list(state["key"] or (0, 0, 0)), "tail": tail.hex(),
             # 记录的深拷贝在锁内做，序列化在锁外做（同下面几份深拷贝）。
             "pricing": _copy_pricing_record(record), "realm_inputs": realm_key,
@@ -13072,6 +13480,10 @@ def _usage_cache_snapshot_entry(realm, state):
             # 拒整份、升级后一次性重折。
             "hits": list(state["hits"]),
             "hits_overflow": bool(state["hits_overflow"])}
+    pruned_token = _pruned_stamp_token()
+    if pruned_token is not None:
+        entry["pruned_stamp"] = pruned_token
+    return entry
 
 
 def _usage_cache_by_account_entry(state):
@@ -13081,11 +13493,15 @@ def _usage_cache_by_account_entry(state):
     buckets = state.get("buckets")
     if offset <= 0 or not isinstance(tail, bytes) or not isinstance(buckets, dict):
         return None
-    return {"offset": offset, "key": list(state["key"] or (0, 0, 0)),
+    entry = {"offset": offset, "key": list(state["key"] or (0, 0, 0)),
             "tail": tail.hex(),
             # 深拷贝：序列化在锁外做，桶里的 models 必须和活状态脱钩。
             "buckets": {k: dict(v, models=dict(v.get("models") or {}))
                         for k, v in buckets.items()}}
+    pruned_token = _pruned_stamp_token()
+    if pruned_token is not None:
+        entry["pruned_stamp"] = pruned_token
+    return entry
 
 
 def _usage_cache_remaining_entry(state):
@@ -13139,7 +13555,7 @@ def _usage_cache_analytics_entry(realm, state):
         return None
     if not _realm_fold_reproducible(realm_inputs[1]):
         return None          # 同 snapshot：这次折叠的归属冷进程复现不了
-    return {"realm": realm, "offset": offset,
+    entry = {"realm": realm, "offset": offset,
             "key": list(state["key"] or (0, 0, 0)), "tail": tail.hex(),
             "pricing": _copy_pricing_record(record), "realm_inputs": realm_key,
             "stats_key": state.get("stats_key"),
@@ -13153,6 +13569,10 @@ def _usage_cache_analytics_entry(realm, state):
             # 没有这两个键，采用端因此拒整份、升级后一次性重折。
             "hits": list(state["hits"]),
             "hits_overflow": bool(state["hits_overflow"])}
+    pruned_token = _pruned_stamp_token()
+    if pruned_token is not None:
+        entry["pruned_stamp"] = pruned_token
+    return entry
 
 
 def _usage_cache_series_entry(realm, state):
@@ -13170,7 +13590,7 @@ def _usage_cache_series_entry(realm, state):
     realm_key = _realm_inputs_key(state.get("realm"))
     if realm_key is None:
         return None
-    return {"realm": realm, "offset": offset,
+    entry = {"realm": realm, "offset": offset,
             "key": list(state["key"] or (0, 0, 0)), "tail": tail.hex(),
             "realm_inputs": realm_key,
             "days": _usage_cache_days_copy(state.get("days"), _copy_series_day),
@@ -13184,6 +13604,10 @@ def _usage_cache_series_entry(realm, state):
             # 没有这两个键，采用端因此拒整份、升级后一次性重折。
             "hits": list(state["hits"]),
             "hits_overflow": bool(state["hits_overflow"])}
+    pruned_token = _pruned_stamp_token()
+    if pruned_token is not None:
+        entry["pruned_stamp"] = pruned_token
+    return entry
 
 
 class _lock_if_free(object):
@@ -25432,6 +25856,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_usage_perf(query)
         if path == "/usage/timeseries":
             return self._get_usage_timeseries(query)
+        if path == "/usage/retention":
+            return self._get_usage_retention()
         if path == "/activity/history":
             return self._get_activity_history(query)
         if path == "/tasks":
@@ -26094,6 +26520,45 @@ class Handler(BaseHTTPRequestHandler):
             lambda: usage_snapshot_etag(realm=req_realm, range=req_range,
                                         since=req_since, until=req_until))
 
+    def _get_usage_retention(self):
+        if not self._panel_ok():
+            return self._error(401, "panel password required", "invalid_request_error")
+        return self._json(200, {
+            "ok": True,
+            "usage": wb_settings.usage_config(ACCOUNTS_DIR),
+            "disk": wb_usage_io.usage_disk_bytes(USAGE_LOG),
+        })
+
+    def _post_usage_prune(self):
+        payload = self._payload_or_error()
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            return self._error(400, "request body must be a JSON object", "invalid_request_error")
+        cfg = wb_settings.usage_config(ACCOUNTS_DIR)
+        patch = {}
+        for key in ("retention_days", "retention_max_rows"):
+            if key in payload and payload[key] is not None:
+                patch[key] = payload[key]
+        if patch:
+            try:
+                patch = wb_settings.validate_usage_patch(patch)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+        days = patch.get("retention_days", cfg["retention_days"])
+        rows = patch.get("retention_max_rows", cfg["retention_max_rows"])
+        if days <= 0 and rows <= 0:
+            return self._error(
+                400,
+                "请先设置保留天数或最大条数（至少一项大于 0）",
+                "invalid_request_error",
+            )
+        try:
+            res = prune_usage_history(keep_days=days, keep_rows=rows)
+        except Exception as exc:
+            return self._error(500, "prune failed: %s" % exc, "server_error")
+        return self._json(200, res)
+
     def _get_usage_recent(self, query):
         if not self._authorized():
             return
@@ -26110,15 +26575,27 @@ class Handler(BaseHTTPRequestHandler):
         # 就是空字符串，省得前端还要区分「没这个参数」和「参数为空」。
         def _pick(name):
             return ((query.get(name) or [""])[0] or "").strip() or None
+        req_max_raw = ((query.get("max_rows") or [""])[0] or "").strip()
+        if req_max_raw:
+            try:
+                max_rows = max(
+                    0,
+                    min(wb_settings.USAGE_LIMITS["recent_max_rows"], int(req_max_raw)),
+                )
+            except ValueError:
+                max_rows = wb_settings.usage_config(ACCOUNTS_DIR)["recent_max_rows"]
+        else:
+            max_rows = wb_settings.usage_config(ACCOUNTS_DIR)["recent_max_rows"]
         args = (limit, req_realm, page, _pick("account"), _pick("model"),
-                _pick("key"), _pick("outcome"))
+                _pick("key"), _pick("outcome"), max_rows)
         if getattr(self, "_capture", None) is not None:
             if query.get("watch") == ["1"]:
                 return self._json_panel(200, _versioned_recent_reply(
                     args, (query.get("rev") or [None])[0]))
             return self._json_panel(200, recent_usage(
                 limit, realm=req_realm, page=page,
-                account=args[3], model=args[4], key=args[5], outcome=args[6]))
+                account=args[3], model=args[4], key=args[5], outcome=args[6],
+                max_rows=max_rows))
         entry = _recent_cached_entry(args)
         if query.get("watch") == ["1"]:
             rev = (query.get("rev") or [None])[0]
@@ -32971,6 +33448,10 @@ class Handler(BaseHTTPRequestHandler):
                 "message": "11-128 内容抢救记忆已清空",
                 "content_rescue": CONTENT_RESCUE.stats(),
             })
+        if path == "/usage/prune":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._post_usage_prune()
         if path == "/updates/check":
             # Panel-only management write, like the pricing ones. No body to
             # read: the action takes no parameters, so a button that posts

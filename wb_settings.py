@@ -2389,6 +2389,17 @@ def set_max_payload_mb(accounts_dir, value):
 USAGE_DEFAULTS = {
     "hour_keep_hours": 48,
     "day_keep_days": 32,
+    "recent_max_rows": 1000,
+    "retention_days": 0,
+    "retention_max_rows": 0,
+}
+
+USAGE_MINIMUMS = {
+    "hour_keep_hours": 1,
+    "day_keep_days": 1,
+    "recent_max_rows": 0,
+    "retention_days": 0,
+    "retention_max_rows": 0,
 }
 
 # 上限只是防手滑：面板输入框贴错位数会把 checkpoint 撑到几百 MB，而它每推进
@@ -2397,32 +2408,36 @@ USAGE_DEFAULTS = {
 USAGE_LIMITS = {
     "hour_keep_hours": 24 * 14,
     "day_keep_days": 366,
+    "recent_max_rows": 100000,
+    "retention_days": 3650,
+    "retention_max_rows": 2000000,
 }
 
 def validate_usage_patch(raw):
-    """Strict validation for a panel-saved aggregate-retention patch."""
+    """Strict validation for a panel-saved usage/retention patch."""
     out = {}
     for key, value in (raw or {}).items():
         if key not in USAGE_DEFAULTS:
             raise ValueError("unknown usage setting %r" % key)
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError("%s must be a whole number" % key)
-        if value < 1:
-            raise ValueError("%s cannot be less than 1" % key)
+        minimum = USAGE_MINIMUMS[key]
+        if value < minimum:
+            raise ValueError("%s cannot be less than %d" % (key, minimum))
         if value > USAGE_LIMITS[key]:
             raise ValueError("%s cannot be more than %d" % (key, USAGE_LIMITS[key]))
         out[key] = value
     return out
 
 def usage_config(accounts_dir):
-    """聚合保留窗口（小时层 / 日桶）。面板没设过就是内置默认值。"""
+    """用量聚合保留窗口、列表显示上限与明细保留策略。"""
     stored = load(accounts_dir).get("usage")
     stored = stored if isinstance(stored, dict) else {}
     out = {}
     for key, default in USAGE_DEFAULTS.items():
         value = stored.get(key, default)
         if (isinstance(value, bool) or not isinstance(value, int)
-                or value < 1 or value > USAGE_LIMITS[key]):
+                or value < USAGE_MINIMUMS[key] or value > USAGE_LIMITS[key]):
             value = default
         out[key] = value
     return out

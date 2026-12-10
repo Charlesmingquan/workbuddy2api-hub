@@ -576,6 +576,303 @@ def append_line(path, text, error_hook=None):
     return len(payload)
 
 
+def pruned_path(path):
+    return path + ".pruned.gz"
+
+
+def pruned_stamp(path):
+    return active_stamp(pruned_path(path))
+
+
+def iter_pruned_rows(path):
+    target = pruned_path(path)
+    try:
+        with gzip.open(target, "rt", encoding="utf-8") as handle:
+            for raw in handle:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    yield row
+    except FileNotFoundError:
+        return
+
+
+def write_pruned_rows(path, rows):
+    target = pruned_path(path)
+    directory = os.path.dirname(target) or "."
+    if not rows:
+        try:
+            os.unlink(target)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".pruned-", dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as fileobj:
+            with gzip.GzipFile(fileobj=fileobj, mode="wb", compresslevel=2, mtime=0) as out:
+                with io.TextIOWrapper(out, encoding="utf-8") as writer:
+                    for row in rows:
+                        writer.write(json.dumps(row, ensure_ascii=False, allow_nan=False,
+                                                separators=(",", ":")) + "\n")
+            fileobj.flush()
+            os.fsync(fileobj.fileno())
+        _sync_directory(directory)
+        os.replace(tmp, target)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def usage_disk_bytes(path):
+    active_bytes = 0
+    try:
+        active_bytes = os.stat(path).st_size
+    except OSError:
+        pass
+    segments_bytes = 0
+    seg_dir = path + ".segments"
+    try:
+        for name in os.listdir(seg_dir):
+            try:
+                segments_bytes += os.stat(os.path.join(seg_dir, name)).st_size
+            except OSError:
+                pass
+    except OSError:
+        pass
+    pruned_bytes = 0
+    try:
+        pruned_bytes = os.stat(pruned_path(path)).st_size
+    except OSError:
+        pass
+    return {
+        "active_bytes": active_bytes,
+        "segments_bytes": segments_bytes,
+        "pruned_bytes": pruned_bytes,
+        "total_bytes": active_bytes + segments_bytes + pruned_bytes,
+    }
+
+
+def _prune_row_from_raw(raw):
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+        return obj if isinstance(obj, dict) else None
+    except (UnicodeError, ValueError, OverflowError, RecursionError):
+        return None
+
+
+def _prune_row_too_old(raw, cutoff_at):
+    if cutoff_at is None or not raw.endswith(b"\n"):
+        return False, None
+    row = _prune_row_from_raw(raw)
+    if row is None:
+        return False, None
+    at = row.get("at")
+    if isinstance(at, (int, float)) and math.isfinite(at) and at < cutoff_at:
+        return True, row
+    return False, row
+
+
+def _clear_segments_dir(path):
+    seg_dir = path + ".segments"
+    if not os.path.isdir(seg_dir):
+        _invalidate_archives(path)
+        _bounds_cache.clear()
+        return
+    for name in os.listdir(seg_dir):
+        target = os.path.join(seg_dir, name)
+        for attempt in range(5):
+            try:
+                os.unlink(target)
+                break
+            except FileNotFoundError:
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05)
+    try:
+        os.rmdir(seg_dir)
+    except OSError:
+        pass
+    _invalidate_archives(path)
+    _bounds_cache.clear()
+
+
+def prune_usage_log(path, *, keep_days=0, keep_rows=0, now=None,
+                    fold_dropped=None, commit_dropped=None):
+    """Compact sealed segments + active ledger under append & archive locks.
+
+    Old rows (older than keep_days or exceeding keep_rows newest rows) are passed
+    to fold_dropped(row) before the active file and segments are replaced so the
+    caller can persist a rolled-up summary ledger first.
+    """
+    keep_days = max(0, int(keep_days or 0))
+    keep_rows = max(0, int(keep_rows or 0))
+    if keep_days == 0 and keep_rows == 0:
+        stats = usage_disk_bytes(path)
+        return {
+            "ok": True,
+            "pruned_rows": 0,
+            "kept_rows": 0,
+            "before_bytes": stats["total_bytes"],
+            "after_bytes": stats["total_bytes"],
+            "freed_bytes": 0,
+            "skipped": True,
+        }
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    now = time.time() if now is None else float(now)
+    cutoff_at = (now - keep_days * 86400.0) if keep_days > 0 else None
+
+    with _THREAD_LOCK:
+        lock_fd = os.open(path + _LOCK_SUFFIX, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            _lock(lock_fd)
+            arch_fd = os.open(path + ".archive.lock", os.O_RDWR | os.O_CREAT, 0o644)
+            try:
+                _lock(arch_fd)
+                before_stats = usage_disk_bytes(path)
+                if not _layout(path):
+                    return {
+                        "ok": True,
+                        "pruned_rows": 0,
+                        "kept_rows": 0,
+                        "before_bytes": before_stats["total_bytes"],
+                        "after_bytes": before_stats["total_bytes"],
+                        "freed_bytes": 0,
+                    }
+
+                # Pass 1: count rows to drop by age vs row cap without buffering rows.
+                surviving = 0
+                with open_log(path, "rb") as src:
+                    for raw in src:
+                        if not raw.strip():
+                            continue
+                        too_old, _ = _prune_row_too_old(raw, cutoff_at)
+                        if not too_old:
+                            surviving += 1
+                extra_drop = max(0, surviving - keep_rows) if keep_rows > 0 else 0
+
+                if cutoff_at is not None:
+                    has_drop = extra_drop > 0
+                    if not has_drop:
+                        with open_log(path, "rb") as src:
+                            for raw in src:
+                                if not raw.strip():
+                                    continue
+                                too_old, _ = _prune_row_too_old(raw, cutoff_at)
+                                if too_old:
+                                    has_drop = True
+                                    break
+                else:
+                    has_drop = extra_drop > 0
+
+                if not has_drop:
+                    return {
+                        "ok": True,
+                        "pruned_rows": 0,
+                        "kept_rows": surviving,
+                        "before_bytes": before_stats["total_bytes"],
+                        "after_bytes": before_stats["total_bytes"],
+                        "freed_bytes": 0,
+                    }
+
+                # Pass 2: stream dropped rows to aggregator and kept rows to temp file.
+                fd, tmp_active = tempfile.mkstemp(prefix=".usage-prune-", dir=directory)
+                pruned_rows = 0
+                kept_rows = 0
+                surviving_seen = 0
+                pruned_backup = None
+                pruned_file = pruned_path(path)
+                pruned_existed = os.path.isfile(pruned_file)
+                try:
+                    with os.fdopen(fd, "wb") as dst, open_log(path, "rb") as src:
+                        for raw in src:
+                            if not raw.strip():
+                                continue
+                            too_old, parsed = _prune_row_too_old(raw, cutoff_at)
+                            if too_old:
+                                drop = True
+                            else:
+                                drop = extra_drop > 0 and surviving_seen < extra_drop
+                                surviving_seen += 1
+                            if drop:
+                                if parsed is None:
+                                    parsed = _prune_row_from_raw(raw)
+                                if parsed is not None and fold_dropped is not None:
+                                    fold_dropped(parsed)
+                                pruned_rows += 1
+                            else:
+                                dst.write(raw)
+                                kept_rows += 1
+                        dst.flush()
+                        os.fsync(dst.fileno())
+
+                    if commit_dropped is not None and pruned_rows > 0:
+                        if pruned_existed:
+                            with open(pruned_file, "rb") as bf:
+                                pruned_backup = bf.read()
+                        commit_dropped()
+
+                    replaced = False
+                    for attempt in range(6):
+                        try:
+                            os.replace(tmp_active, path)
+                            replaced = True
+                            break
+                        except PermissionError:
+                            if attempt == 5:
+                                raise
+                            time.sleep(0.05)
+                    if replaced:
+                        _clear_segments_dir(path)
+                except Exception:
+                    if pruned_rows > 0 and commit_dropped is not None:
+                        if pruned_existed and pruned_backup is not None:
+                            try:
+                                rfd, rtmp = tempfile.mkstemp(prefix=".pruned-rb-", dir=directory)
+                                with os.fdopen(rfd, "wb") as rf:
+                                    rf.write(pruned_backup)
+                                os.replace(rtmp, pruned_file)
+                            except Exception:
+                                pass
+                        elif not pruned_existed:
+                            try:
+                                os.unlink(pruned_file)
+                            except FileNotFoundError:
+                                pass
+                    raise
+                finally:
+                    try:
+                        os.unlink(tmp_active)
+                    except FileNotFoundError:
+                        pass
+
+                after_stats = usage_disk_bytes(path)
+                return {
+                    "ok": True,
+                    "pruned_rows": pruned_rows,
+                    "kept_rows": kept_rows,
+                    "before_bytes": before_stats["total_bytes"],
+                    "after_bytes": after_stats["total_bytes"],
+                    "freed_bytes": max(0, before_stats["total_bytes"] - after_stats["total_bytes"]),
+                }
+            finally:
+                _unlock(arch_fd)
+                os.close(arch_fd)
+        finally:
+            _unlock(lock_fd)
+            os.close(lock_fd)
+
+
 def export_log(source, destination):
     """Export a consistent byte snapshot for single-file readers."""
     source_path = os.path.normcase(os.path.realpath(source))

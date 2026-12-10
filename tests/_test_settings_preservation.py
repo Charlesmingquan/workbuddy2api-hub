@@ -83,7 +83,7 @@ class UsageRetentionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self._write(directory, {})
             self.assertEqual(wb_settings.usage_config(directory),
-                             {"hour_keep_hours": 48, "day_keep_days": 32})
+                             dict(wb_settings.USAGE_DEFAULTS))
 
     def test_round_trip_and_preservation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,7 +120,7 @@ class UsageRetentionTests(unittest.TestCase):
             self._write(directory, {"usage": {"hour_keep_hours": "many",
                                               "day_keep_days": 99999}})
             view = wb_settings.usage_config(directory)
-        self.assertEqual(view, {"hour_keep_hours": 48, "day_keep_days": 32})
+        self.assertEqual(view, dict(wb_settings.USAGE_DEFAULTS))
 
     def test_readers_prefer_env_then_setting_then_default(self):
         import wb_proxy as P

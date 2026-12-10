@@ -31,6 +31,13 @@ class UsageBoard:
         self.thread.join(timeout=2)
         self.archive_thread.join(timeout=2)
 
+    def reset(self):
+        with self.condition:
+            self.entries.clear()
+            self.progress = (0, 0)
+            self.version += 1
+            self.condition.notify_all()
+
     def request(self, key, revision, matrix_revision, *, preview_revision=None,
                 closed=False, force=False):
         now = time.monotonic()
