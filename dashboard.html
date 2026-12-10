@@ -17980,7 +17980,7 @@ function colKind(id, i, rows, nCols){
 }
 
 /* 按当前选中的列重排表体。返回各列的类型（给账号表分页记下全量口径用）。 */
-function applyTableSort(id, rootEl){
+function applyTableSort(id, rootEl, force){
   if(SORT_DENY_TABLES.has(id)) return;
   // rootEl：账号表分页时先在一个游离节点里把全部账号排好再切页（见 renderAccounts），
   // 那张表不在文档里，按 id 取不到。
@@ -18010,9 +18010,18 @@ function applyTableSort(id, rootEl){
   /* 账号表分页且有表头排序时，全量已在 renderAccounts 里排好、这一页只是切片：
      页内只挂表头装饰、不重排，列类型沿用全量推断的那份——只看这 50 行推断，
      某列这一页全是「—」就会被判成不可排，箭头被摘、顺序也可能跟全量对不上。 */
-  const fixedKinds = (id === 'accounts' && !rootEl) ? ACCT_FIXED_KINDS : null;
+  const fixedKinds = (id === 'accounts' && !rootEl && !force) ? ACCT_FIXED_KINDS : null;
   const kinds = (fixedKinds && fixedKinds.length === ths.length)
     ? fixedKinds : ths.map((th, i) => colKind(id, i, body, ths.length));
+  // 账号表是 5 秒重绘的：以 localStorage 里用户点过的选择为准，
+  // 防止内存态被别的渲染路径改掉后，自动刷新把顺序变成另一列（如“活动逆序”）。
+  if(id === 'accounts'){
+    try{
+      const raw = localStorage.getItem(SORT_KEY_PREFIX + id);
+      const m = raw && /^(\d+):(asc|desc)$/.exec(raw);
+      if(m) SORT_STATE[id] = {col: Number(m[1]), dir: m[2]};
+    }catch(e){}
+  }
   const st = SORT_STATE[id] || null;
   ths.forEach((th, i) => {
     const kind = kinds[i];
@@ -18087,7 +18096,7 @@ function applyAllTableSorts(){
   if(!document.querySelectorAll) return;
   Array.from(document.querySelectorAll('table')).forEach(t => {
     const id = sortTableId(t);
-    if(id) applyTableSort(id);
+    if(id) applyTableSort(id, null, id === 'accounts');
   });
 }
 
