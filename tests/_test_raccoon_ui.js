@@ -27,6 +27,16 @@ assert.ok(html.includes('id="raccoonAccounts"'), '缺少小浣熊账号表容器
 assert.ok(html.includes('id="raccoonLoginModal"'), '缺少小浣熊 OAuth 登录弹窗');
 assert.ok(/id="btnRaccoonImport"[^>]*onclick="openRaccoonImportModal\(\)"/.test(html),
   '小浣熊工具栏缺少独立的「导入账号」按钮');
+assert.ok(/id="btnRaccoonBulkEnable"[^>]*onclick="raccoonSetAll\(true, this\)"/.test(html),
+  '小浣熊工具栏缺少「启用」按钮');
+assert.ok(/id="btnRaccoonBulkDisable"[^>]*onclick="raccoonSetAll\(false, this\)"/.test(html),
+  '小浣熊工具栏缺少「停用」按钮');
+assert.ok(script.includes('id="raccoonSelAll"') && script.includes('class="raccoon-sel"'),
+  '小浣熊账号表缺少全选框与行勾选框');
+assert.ok(script.includes('class="credit-stack"') && script.includes('raccoonCreditsDetail'),
+  '小浣熊账号表积分列应采用 .credit-stack 样式与明细徽章');
+assert.ok(script.includes('class="acct-actions-col"') && script.includes('class="acct-actions-row"'),
+  '小浣熊账号表操作按钮应采用两行 .acct-actions-col / .acct-actions-row 布局');
 assert.ok(html.includes('id="raccoonImportModal"'), '缺少小浣熊导入弹窗');
 assert.ok(/id="raccoonImportFileInput"[^>]*accept="\.json,application\/json"/.test(html),
   '小浣熊导入弹窗缺少 .json 文件选择器');
@@ -57,7 +67,8 @@ dom.installDom({
       posts.push({url: String(url), body: JSON.parse(String(opts.body || '{}'))});
     }
     let payload = {current: 'intl', options: ['intl', 'cn', 'codearts', 'raccoon'],
-                   accounts: [], data: [], models: [], rows: [], total: 0};
+                   accounts: (global.window && global.window.RACCOON_OVERVIEW && global.window.RACCOON_OVERVIEW.accounts) || [],
+                   data: [], models: [], rows: [], total: 0};
     if (String(url).indexOf('/v1/models?realm=raccoon') === 0) {
       payload = {object: 'list', realm: 'raccoon',
                  data: [{id: 'raccoon-8c4485'}, {id: 'raccoon-image-gen'}]};
@@ -86,6 +97,14 @@ try {
       keyRealmBadge: keyRealmBadge,
       loadKeyModelCatalog: loadKeyModelCatalog,
       saveUsageModelSettings: saveUsageModelSettings,
+      renderRaccoonAccounts: renderRaccoonAccounts,
+      toggleRaccoonSelection: toggleRaccoonSelection,
+      toggleRaccoonSelAll: toggleRaccoonSelAll,
+      raccoonScopeUids: raccoonScopeUids,
+      raccoonSetAll: raccoonSetAll,
+      raccoonCheckinAll: raccoonCheckinAll,
+      refreshRaccoonCredits: refreshRaccoonCredits,
+      raccoonKeepalive: raccoonKeepalive,
     };
   `)();
 } finally {
@@ -133,6 +152,90 @@ assert.ok(/realm-badge-raccoon[^>]*>固定小浣熊出口</.test(api.keyRealmBad
   const saveCall = posts.find(p => p.url === '/settings/save');
   assert.ok(saveCall && saveCall.body.raccoon_pricing_estimate === true,
     'saveUsageModelSettings 应提交 raccoon_pricing_estimate');
+
+  // 渲染小浣熊账号表：积分样式、两行操作按钮与勾选批量逻辑
+  const racOv = {
+    accounts: [
+      {
+        uid: 'rc-1',
+        nickname: '浣熊一号',
+        disabled: false,
+        tasks_enabled: true,
+        active_concurrent: 1,
+        max_concurrent: 2,
+        rpm_1m: 3,
+        credits: {
+          remain: 1234.5,
+          daily: 300,
+          reward: 100,
+          expiring: 300,
+          expire_at: Math.floor(Date.now() / 1000) + 86400,
+        },
+        checkin: {ok: true},
+      },
+      {
+        uid: 'rc-2',
+        nickname: '浣熊二号',
+        disabled: true,
+        tasks_enabled: false,
+        active_concurrent: 0,
+        max_concurrent: 2,
+        credits: null,
+      },
+    ],
+  };
+  window.updateUI = api.updateUI;
+  window.RACCOON_OVERVIEW = racOv;
+  api.renderRaccoonAccounts(racOv);
+  const tableHtml = byId('raccoonAccounts').innerHTML;
+  assert.ok(tableHtml.includes('id="raccoonSelAll"'), '表头应渲染全选复选框');
+  assert.ok(tableHtml.includes('class="raccoon-sel"'), '每行应渲染勾选复选框');
+  assert.ok(tableHtml.includes('class="credit-stack"') && tableHtml.includes('1,234.5')
+    && tableHtml.includes('临期') && tableHtml.includes('未查询'),
+    '积分列应展示余额、临期徽章与未查询状态');
+  assert.equal((tableHtml.match(/class="acct-actions-row"/g) || []).length, 4,
+    '2 个账号应各渲染 2 行 .acct-actions-row');
+
+  // 未勾选时作用域为全部可见账号
+  assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-1', 'rc-2'], selected: false});
+
+  // 勾选 1 个账号后工具栏更新 (1) 且批量调用只发勾选的 uid
+  api.toggleRaccoonSelection({checked: true, dataset: {uid: 'rc-2'}});
+  assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-2'], selected: true});
+  assert.equal(byId('btnRaccoonBulkEnable').textContent, '启用 (1)');
+  assert.equal(byId('btnRaccoonBulkCheckin').textContent, '签到 (1)');
+
+  posts.length = 0;
+  await api.raccoonSetAll(true, null);
+  const setAllCall = posts.find(p => p.url === '/raccoon/accounts/set-all');
+  assert.ok(setAllCall && setAllCall.body.enabled === true
+    && JSON.stringify(setAllCall.body.uids) === JSON.stringify(['rc-2']),
+    'raccoonSetAll 应只提交勾选的 uids');
+
+  posts.length = 0;
+  await api.raccoonCheckinAll(null);
+  const chkCall = posts.find(p => p.url === '/raccoon/accounts/checkin');
+  assert.ok(chkCall && JSON.stringify(chkCall.body.uids) === JSON.stringify(['rc-2']),
+    'raccoonCheckinAll 勾选时应带上 uids');
+
+  await api.refreshRaccoonCredits(null);
+  const credCall = posts.find(p => p.url === '/raccoon/credits/refresh');
+  assert.ok(credCall && JSON.stringify(credCall.body.uids) === JSON.stringify(['rc-2']),
+    'refreshRaccoonCredits 勾选时应带上 uids');
+
+  await api.raccoonKeepalive(null);
+  const kaCall = posts.find(p => p.url === '/raccoon/keepalive');
+  assert.ok(kaCall && JSON.stringify(kaCall.body.uids) === JSON.stringify(['rc-2']),
+    'raccoonKeepalive 勾选时应带上 uids');
+
+  // 全选 / 取消全选
+  api.toggleRaccoonSelAll({checked: true});
+  const allScope = api.raccoonScopeUids();
+  assert.deepEqual({uids: allScope.uids.slice().sort(), selected: allScope.selected},
+    {uids: ['rc-1', 'rc-2'], selected: true});
+  api.toggleRaccoonSelAll({checked: false});
+  assert.deepEqual(api.raccoonScopeUids(), {uids: ['rc-1', 'rc-2'], selected: false});
+  assert.equal(byId('btnRaccoonBulkEnable').textContent, '启用');
 
   console.log('raccoon UI assertions passed');
 })();

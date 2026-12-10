@@ -424,11 +424,38 @@ class RaccoonNativeTests(unittest.TestCase):
         self.assertTrue(rem["ok"])
         self.assertIsNone(pool.get("10086"))
 
+        # 批量 set_all & uids 范围过滤
+        R.import_credentials(cfg, {
+            "uid": "10091",
+            "access_token": make_jwt("10091", exp_offset=7200),
+            "refresh_token": "rt-91",
+        })
+        R.import_credentials(cfg, {
+            "uid": "10092",
+            "access_token": make_jwt("10092", exp_offset=7200),
+            "refresh_token": "rt-92",
+        })
+        res_dis = R.set_all(cfg, False, uids=["10091"])
+        self.assertEqual(res_dis["updated"], 1)
+        self.assertTrue(pool.get("10091").disabled)
+        self.assertFalse(pool.get("10092").disabled)
+        res_en = R.set_all(cfg, True, uids=["10091"])
+        self.assertEqual(res_en["updated"], 1)
+        self.assertFalse(pool.get("10091").disabled)
+
+        ref_scoped = R.refresh_credits(cfg, uids=["10091"])
+        self.assertEqual(ref_scoped["refreshed"], 1)
+        chk_scoped = R.checkin(cfg, uids=["10091"])
+        self.assertEqual(chk_scoped["total"], 1)
+        ka_scoped = R.keepalive(cfg, uids=["10091"])
+        self.assertIn("已检查 1 个账号", ka_scoped["message"])
+
     def test_10_dynamic_distribution_and_429_backoff(self):
         from unittest import mock
 
         cfg = R.save_config(self.accounts_dir, {
             "enabled": True,
+            "credits_auto_claim": False,
             "max_concurrent": 2,
             "soft_cooldown_seconds": 10.0,
             "soft_cooldown_max_seconds": 30.0,

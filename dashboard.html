@@ -396,10 +396,16 @@ button.badge.badge-btn:focus-visible{outline:2px solid var(--accent);outline-off
 /* 桌面账号表的告警按模型逐条纵排；完整模型名/时间仍可通过 title 悬浮查看。 */
 /* 勾选列：最左侧固定一列，表头是全选框、每行一个复选框。勾选集合驱动所有
    批量操作（刷新 / 测试 / 启停 / 挪号池），所以这一列始终渲染、始终占宽。 */
-table.account-cards td.acct-check input[type=checkbox]{width:16px;height:16px;
+table.account-cards td.acct-check input[type=checkbox],
+#raccoonAccounts td.acct-check input[type=checkbox]{width:16px;height:16px;
   vertical-align:middle;cursor:pointer}
-table.account-cards th.acct-check input[type=checkbox]{width:15px;height:15px;
+table.account-cards th.acct-check input[type=checkbox],
+#raccoonAccounts th.acct-check input[type=checkbox]{width:15px;height:15px;
   vertical-align:middle;cursor:pointer}
+#raccoonAccounts td[data-label="积分"] .credit-stack{align-items:center}
+#raccoonAccounts td[data-label="积分"] .credit-main,
+#raccoonAccounts td[data-label="积分"] .credit-meta{justify-content:center}
+#raccoonAccounts .acct-actions-row{flex-wrap:nowrap}
 table.account-cards td[data-label="账号"] .cool-list{display:flex;flex-direction:column;align-items:stretch;gap:2px;max-width:100%;overflow:hidden}
 table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width:641px){
@@ -4729,6 +4735,14 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "429 软冷却上限（秒，指数退避封顶）": "429 軟冷卻上限（秒，指數退避封頂）",
     "模型级 429 冷却: ": "模型級 429 冷卻: ",
     "模型冷却(": "模型冷卻(",
+    "点击查看积分与钱包明细": "點擊查看積分與錢包明細",
+    "点击查询积分明细": "點擊查詢積分明細",
+    "全选 / 取消全选当前列表": "全選 / 取消全選目前列表",
+    "有勾选时只启用勾选的账号，没有勾选时启用全部小浣熊账号": "有勾選時僅啟用勾選的帳號，沒有勾選時啟用全部小浣熊帳號",
+    "有勾选时只停用勾选的账号，没有勾选时停用全部小浣熊账号": "有勾選時僅停用勾選的帳號，沒有勾選時停用全部小浣熊帳號",
+    "有勾选时只签到勾选的账号，没有勾选时对全部已启用账号签到": "有勾選時僅簽到勾選的帳號，沒有勾選時對全部已啟用帳號簽到",
+    "有勾选时只刷新勾选的账号，没有勾选时刷新全部已启用账号": "有勾選時僅重新整理勾選的帳號，沒有勾選時重新整理全部已啟用帳號",
+    "有勾选时只保活勾选的账号，没有勾选时保活全部已启用账号": "有勾選時僅保活勾選的帳號，沒有勾選時保活全部已啟用帳號",
     "方式 1：导入 JSON 文件（支持多选）": "方式 1：匯入 JSON 檔案（支援多選）",
     "选择 JSON 文件并导入": "選擇 JSON 檔案並匯入",
     "批量选择时会先校验全部文件，全部通过后再统一预览和导入。": "批次選擇時會先校驗全部檔案，全部通過後再統一預覽和匯入。",
@@ -10061,12 +10075,14 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
       <h2 style="margin:0">小浣熊账号<em id="raccoonAcctCount"></em></h2>
       <div class="legend" style="margin:0">账号、token 续期、模型发现、冷却、生图与签到都由本进程直接完成。</div>
     </div>
-    <div class="toolbar">
+    <div class="toolbar" id="raccoonToolbar">
       <button onclick="openRaccoonLoginModal()">+ 添加账号 (OAuth)</button>
       <button class="sec" id="btnRaccoonImport" onclick="openRaccoonImportModal()">导入账号</button>
-      <button class="sec" onclick="raccoonCheckinAll(this)">全员签到</button>
-      <button class="sec" onclick="refreshRaccoonCredits(this)">刷新积分</button>
-      <button class="sec" onclick="raccoonKeepalive(this)">保活</button>
+      <button class="sec" id="btnRaccoonBulkCheckin" onclick="raccoonCheckinAll(this)" title="有勾选时只签到勾选的账号，没有勾选时对全部已启用账号签到">全员签到</button>
+      <button class="sec" id="btnRaccoonBulkCredits" onclick="refreshRaccoonCredits(this)" title="有勾选时只刷新勾选的账号，没有勾选时刷新全部已启用账号">刷新积分</button>
+      <button class="sec" id="btnRaccoonBulkKeepalive" onclick="raccoonKeepalive(this)" title="有勾选时只保活勾选的账号，没有勾选时保活全部已启用账号">保活</button>
+      <button class="sec" id="btnRaccoonBulkEnable" onclick="raccoonSetAll(true, this)" title="有勾选时只启用勾选的账号，没有勾选时启用全部小浣熊账号">启用</button>
+      <button class="sec" id="btnRaccoonBulkDisable" onclick="raccoonSetAll(false, this)" title="有勾选时只停用勾选的账号，没有勾选时停用全部小浣熊账号">停用</button>
       <button class="sec" onclick="loadRaccoonOverview(true)">刷新</button>
     </div>
     <div id="raccoonAccounts"></div>
@@ -14399,23 +14415,103 @@ async function raccoonSetProxy(uid, slotId, el){
   }
 }
 
+const RACCOON_SELECTED = new Set();
+
+function raccoonVisibleAccounts(){
+  const ov = window.RACCOON_OVERVIEW;
+  return (ov && Array.isArray(ov.accounts)) ? ov.accounts : [];
+}
+
+function raccoonSelUids(){
+  const visible = new Set(raccoonVisibleAccounts().map(a => String(a.uid || "")).filter(Boolean));
+  Array.from(RACCOON_SELECTED).forEach(function(uid){
+    if(!visible.has(uid)) RACCOON_SELECTED.delete(uid);
+  });
+  return Array.from(RACCOON_SELECTED);
+}
+
+function clearRaccoonSelection(){
+  RACCOON_SELECTED.clear();
+  updateRaccoonSelectionUI();
+}
+
+function raccoonScopeUids(){
+  const picked = raccoonSelUids();
+  if(picked.length) return {uids: picked, selected: true};
+  return {
+    uids: raccoonVisibleAccounts().map(a => String(a.uid || "")).filter(Boolean),
+    selected: false,
+  };
+}
+
+function updateRaccoonSelectionUI(){
+  const visibleUids = raccoonVisibleAccounts().map(a => String(a.uid || "")).filter(Boolean);
+  const n = raccoonSelUids().length;
+  [
+    ["btnRaccoonBulkCheckin", "全员签到", "签到"],
+    ["btnRaccoonBulkCredits", "刷新积分", "刷新积分"],
+    ["btnRaccoonBulkKeepalive", "保活", "保活"],
+    ["btnRaccoonBulkEnable", "启用", "启用"],
+    ["btnRaccoonBulkDisable", "停用", "停用"],
+  ].forEach(function(item){
+    const el = document.getElementById(item[0]);
+    if(!el) return;
+    el.textContent = n ? (item[2] + " (" + n + ")") : item[1];
+    el.classList.toggle("has-selection", n > 0);
+  });
+  const all = document.getElementById("raccoonSelAll");
+  if(all){
+    const on = visibleUids.filter(u => RACCOON_SELECTED.has(u)).length;
+    all.checked = !!visibleUids.length && on === visibleUids.length;
+    all.indeterminate = on > 0 && on < visibleUids.length;
+  }
+}
+
+function toggleRaccoonSelection(box){
+  const uid = box && box.dataset ? String(box.dataset.uid || "") : "";
+  if(!uid) return;
+  if(box.checked) RACCOON_SELECTED.add(uid);
+  else RACCOON_SELECTED.delete(uid);
+  const acct = raccoonVisibleAccounts().find(a => String(a.uid || "") === uid);
+  const label = (acct && (acct.nickname || acct.user_name)) || uid.slice(0, 8);
+  toast((box.checked ? "已勾选 " : "已取消 ") + label, box.checked ? "ok" : "warn");
+  updateRaccoonSelectionUI();
+}
+
+function toggleRaccoonSelAll(box){
+  const on = !!(box && box.checked);
+  const allUids = raccoonVisibleAccounts().map(a => String(a.uid || "")).filter(Boolean);
+  if(!allUids.length) return;
+  allUids.forEach(function(uid){
+    if(on) RACCOON_SELECTED.add(uid); else RACCOON_SELECTED.delete(uid);
+  });
+  document.querySelectorAll("#raccoonAccounts input.raccoon-sel").forEach(function(el){
+    el.checked = on;
+  });
+  updateRaccoonSelectionUI();
+  toast((on ? "已全选 " : "已取消全选 ") + allUids.length + " 个账号", "ok");
+}
+
 function renderRaccoonAccounts(r){
   const box = document.getElementById("raccoonAccounts");
   const count = document.getElementById("raccoonAcctCount");
-  const accounts = r.accounts || [];
+  const accounts = (r && Array.isArray(r.accounts)) ? r.accounts : [];
   if(count) count.textContent = accounts.length ? (" · " + accounts.length) : "";
   if(!box) return;
   if(!accounts.length){
-    box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--dim)">还没有小浣熊账号。点「+ 添加账号 / 导入」开始。</div>';
+    clearRaccoonSelection();
+    box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--dim)">还没有小浣熊账号。点「+ 添加账号 (OAuth)」或「导入账号」开始。</div>';
     return;
   }
   let html = '<div class="table-wrap"><table><thead><tr>'
-    + '<th>账号</th><th>状态</th><th>Token / 设备</th><th>出口</th><th>积分</th><th>并发</th><th>签到</th><th>操作</th>'
+    + '<th class="acct-check" style="text-align:center;width:32px"><input type="checkbox" id="raccoonSelAll" onchange="toggleRaccoonSelAll(this)" title="全选 / 取消全选当前列表"></th>'
+    + '<th>账号</th><th>状态</th><th>Token / 设备</th><th>出口</th><th style="text-align:center">积分</th><th>并发</th><th>签到</th><th style="text-align:center">操作</th>'
     + '</tr></thead><tbody>';
   accounts.forEach(function(a){
-    const uid = escapeHtml(a.uid || "");
-    const uidSafe = esc(String(a.uid || "").replace(/[^\w.@-]/g, ""));
-    const name = escapeHtml(a.nickname || a.user_name || a.uid || "");
+    const uidRaw = String(a.uid || "");
+    const uid = escapeHtml(uidRaw);
+    const uidSafe = esc(uidRaw.replace(/[^\w.@-]/g, ""));
+    const name = escapeHtml(a.nickname || a.user_name || uidRaw);
     const note = a.note
       ? '<div style="font-size:11px;color:var(--dim)">' + escapeHtml(a.note) + '</div>'
       : '';
@@ -14435,45 +14531,83 @@ function renderRaccoonAccounts(r){
       : (a.device_bound === 'unbound'
         ? '<div style="font-size:11px;color:var(--warn)">未绑定设备（每日300分需绑定）</div>'
         : '');
-    const credits = (a.credits && a.credits.remain != null)
-      ? (fmtCredits(a.credits.remain)
-         + ((a.credits.daily || a.credits.reward)
-            ? '<div style="font-size:11px;color:var(--dim)">日 ' + fmtCredits(a.credits.daily || 0)
-              + (a.credits.reward ? ' / 奖 ' + fmtCredits(a.credits.reward) : '')
-              + '</div>'
-            : ''))
-      : "—";
+    const cred = a.credits;
+    let creditsHtml;
+    if(cred && cred.remain != null){
+      let expBadge = '';
+      if(cred.expire_at && Number(cred.expire_at) > 0){
+        const daysLeft = (Number(cred.expire_at) - Date.now() / 1000) / 86400;
+        const hrsLeft = Math.max(0, Math.round(daysLeft * 24));
+        const expPtsText = cred.expiring ? (' (' + fmtCredits(cred.expiring) + ' 分)') : '';
+        if(daysLeft >= 0 && daysLeft <= 3){
+          expBadge = '<span class="badge mini bad" style="font-size:10px;padding:1px 4px" title="最近到期积分约剩 ' + hrsLeft + ' 小时到期' + esc(expPtsText) + '">临期</span>';
+        }else if(daysLeft > 3 && daysLeft <= 7){
+          expBadge = '<span class="badge mini warn" style="font-size:10px;padding:1px 4px" title="最近到期积分将于 ' + Math.ceil(daysLeft) + ' 天内到期' + esc(expPtsText) + '">7天内到期</span>';
+        }
+      }
+      const subParts = [];
+      if(cred.daily) subParts.push('日 ' + fmtCredits(cred.daily));
+      if(cred.monthly) subParts.push('月 ' + fmtCredits(cred.monthly));
+      if(cred.reward) subParts.push('奖 ' + fmtCredits(cred.reward));
+      if(cred.topup) subParts.push('充 ' + fmtCredits(cred.topup));
+      const subTip = subParts.join(' · ');
+      const subShort = cred.daily
+        ? ('/ 日 ' + fmtCredits(cred.daily))
+        : (cred.monthly ? ('/ 月 ' + fmtCredits(cred.monthly)) : (cred.reward ? ('/ 奖 ' + fmtCredits(cred.reward)) : ''));
+      creditsHtml = '<div class="credit-stack"' + (subTip ? (' title="' + esc(subTip) + '"') : '') + '>'
+        + '<div class="credit-main"><b>' + fmtCredits(cred.remain) + '</b>'
+        + (subShort ? ('<span class="credit-total">' + esc(subShort) + '</span>') : '')
+        + '</div>'
+        + '<div class="credit-meta">' + expBadge
+        + '<span class="badge mini" style="cursor:pointer" onclick="raccoonCreditsDetail(&quot;' + uidSafe + '&quot;)" title="点击查看积分与钱包明细">明细</span>'
+        + '</div></div>';
+    }else{
+      creditsHtml = '<div class="credit-stack">'
+        + '<div class="credit-main"><span style="color:var(--dim)">未查询</span></div>'
+        + '<div class="credit-meta"><span class="badge mini" style="cursor:pointer" onclick="raccoonCreditsDetail(&quot;' + uidSafe + '&quot;)" title="点击查询积分明细">查询</span></div>'
+        + '</div>';
+    }
     const conc = (a.active_concurrent != null ? a.active_concurrent : 0)
       + "/" + (a.max_concurrent != null ? a.max_concurrent : "—")
       + (a.rpm_1m > 0 ? '<div style="font-size:11px;color:var(--dim)">1m: ' + a.rpm_1m + '次</div>' : '');
     let checkin = "—";
     if(a.checkin && a.checkin.ok) checkin = "已签到";
     else if(a.checkin && a.checkin.message) checkin = escapeHtml(a.checkin.message);
-    const actions = [];
-    if(a.disabled){
-      actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'enable\',\'' + uidSafe + '\')">启用</button>');
-    }else{
-      actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'disable\',\'' + uidSafe + '\')">停用</button>');
-    }
-    actions.push('<button class="sec mini" onclick="raccoonRelogin(\'' + uidSafe + '\')">重新登录</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'clear-cooldown\',\'' + uidSafe + '\')">清冷却</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'test\',\'' + uidSafe + '\')">测试</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'bind-device\',\'' + uidSafe + '\')">绑设备</button>');
-    actions.push('<button class="sec mini" onclick="raccoonCreditsDetail(\'' + uidSafe + '\')">明细积分</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'tasks\',\'' + uidSafe + '\',' + (!a.tasks_enabled) + ')">' + (a.tasks_enabled ? '停任务' : '开任务') + '</button>');
-    actions.push('<button class="sec mini" onclick="raccoonEditNote(\'' + uidSafe + '\')">备注</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'checkin\',\'' + uidSafe + '\')">签到</button>');
-    actions.push('<button class="sec mini" onclick="raccoonAccountAction(\'delete\',\'' + uidSafe + '\')">删除</button>');
-    html += '<tr><td><b>' + name + '</b>' + note + '<div class="mono" style="color:var(--dim);font-size:11px">' + uid + '</div></td>'
+    const row1 = [
+      a.disabled
+        ? '<button class="sec mini" onclick="raccoonAccountAction(\'enable\',\'' + uidSafe + '\')">启用</button>'
+        : '<button class="sec mini" onclick="raccoonAccountAction(\'disable\',\'' + uidSafe + '\')">停用</button>',
+      '<button class="sec mini" onclick="raccoonAccountAction(\'test\',\'' + uidSafe + '\')">测试</button>',
+      '<button class="sec mini" onclick="raccoonRelogin(\'' + uidSafe + '\')">重新登录</button>',
+      '<button class="sec mini" onclick="raccoonAccountAction(\'clear-cooldown\',\'' + uidSafe + '\')">清冷却</button>',
+      '<button class="sec mini" onclick="raccoonAccountAction(\'checkin\',\'' + uidSafe + '\')">签到</button>',
+    ];
+    const row2 = [
+      '<button class="sec mini" onclick="raccoonAccountAction(\'bind-device\',\'' + uidSafe + '\')">绑设备</button>',
+      '<button class="sec mini" onclick="raccoonAccountAction(\'tasks\',\'' + uidSafe + '\',' + (!a.tasks_enabled) + ')">' + (a.tasks_enabled ? '停任务' : '开任务') + '</button>',
+      '<button class="sec mini" onclick="raccoonEditNote(\'' + uidSafe + '\')">备注</button>',
+      '<button class="sec mini" onclick="raccoonCreditsDetail(\'' + uidSafe + '\')">明细积分</button>',
+      '<button class="danger mini" onclick="raccoonAccountAction(\'delete\',\'' + uidSafe + '\')">删除</button>',
+    ];
+    const actionsHtml = '<div class="acct-actions-col">'
+      + '<div class="acct-actions-row">' + row1.join('') + '</div>'
+      + '<div class="acct-actions-row">' + row2.join('') + '</div>'
+      + '</div>';
+    html += '<tr>'
+      + '<td class="acct-check" style="text-align:center"><input type="checkbox" class="raccoon-sel" data-uid="' + uidSafe + '"'
+      + (RACCOON_SELECTED.has(uidRaw) ? ' checked' : '')
+      + ' onchange="toggleRaccoonSelection(this)" onclick="event.stopPropagation()" title="勾选后批量操作只作用于这些账号"></td>'
+      + '<td><b>' + name + '</b>' + note + '<div class="mono" style="color:var(--dim);font-size:11px">' + uid + '</div></td>'
       + '<td>' + status + (a.reason ? '<div style="font-size:11px;color:var(--dim)">' + escapeHtml(a.reason) + '</div>' : '') + '</td>'
       + '<td class="mono" style="font-size:11px">' + token + devLine + '</td>'
       + '<td>' + raccoonSlotSelectHtml(a) + '</td>'
-      + '<td>' + credits + '</td>'
+      + '<td style="text-align:center;white-space:normal" data-label="积分">' + creditsHtml + '</td>'
       + '<td>' + conc + '</td><td>' + checkin + '</td>'
-      + '<td style="white-space:nowrap">' + actions.join(" ") + '</td></tr>';
+      + '<td class="acct-actions" style="text-align:center;white-space:nowrap;vertical-align:middle">' + actionsHtml + '</td></tr>';
   });
   html += '</tbody></table></div>';
   box.innerHTML = html;
+  updateRaccoonSelectionUI();
 }
 
 let _raccoonCreditsSeq = 0;
@@ -14579,10 +14713,29 @@ function raccoonEditNote(uid){
   raccoonAccountAction("note", uid, note);
 }
 
-async function refreshRaccoonCredits(btn){
+async function raccoonSetAll(enable, btn){
+  const scope = raccoonScopeUids();
+  if(!scope.uids.length){ toast("当前没有可操作的小浣熊账号", "warn"); return; }
   if(btn) btn.disabled = true;
   try{
-    const r = await postJSON("/raccoon/credits/refresh", {});
+    const body = {enabled: !!enable};
+    if(scope.selected) body.uids = scope.uids;
+    const r = await postJSON("/raccoon/accounts/set-all", body);
+    toast((r && r.message) || ((enable ? "已启用" : "已停用") + "小浣熊账号"), "ok");
+    await loadRaccoonOverview(true);
+  }catch(e){
+    toast("批量操作失败: " + e.message, "bad");
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function refreshRaccoonCredits(btn){
+  const scope = raccoonScopeUids();
+  if(!scope.uids.length){ toast("当前没有可操作的小浣熊账号", "warn"); return; }
+  if(btn) btn.disabled = true;
+  try{
+    const r = await postJSON("/raccoon/credits/refresh", scope.selected ? {uids: scope.uids} : {});
     toast((r && r.message) || "已刷新积分", "ok");
     await loadRaccoonOverview(true);
   }catch(e){
@@ -14593,9 +14746,11 @@ async function refreshRaccoonCredits(btn){
 }
 
 async function raccoonCheckinAll(btn){
+  const scope = raccoonScopeUids();
+  if(!scope.uids.length){ toast("当前没有可操作的小浣熊账号", "warn"); return; }
   if(btn) btn.disabled = true;
   try{
-    const r = await postJSON("/raccoon/accounts/checkin", {});
+    const r = await postJSON("/raccoon/accounts/checkin", scope.selected ? {uids: scope.uids} : {});
     toast((r && r.message) || "已发起签到", "ok");
     await loadRaccoonOverview(true);
   }catch(e){
@@ -14606,9 +14761,11 @@ async function raccoonCheckinAll(btn){
 }
 
 async function raccoonKeepalive(btn){
+  const scope = raccoonScopeUids();
+  if(!scope.uids.length){ toast("当前没有可操作的小浣熊账号", "warn"); return; }
   if(btn) btn.disabled = true;
   try{
-    const r = await postJSON("/raccoon/keepalive", {});
+    const r = await postJSON("/raccoon/keepalive", scope.selected ? {uids: scope.uids} : {});
     toast((r && r.message) || "已发起保活", "ok");
     await loadRaccoonOverview(true);
   }catch(e){

@@ -30938,14 +30938,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, wb_raccoon.oauth_callback(
                     cfg, payload.get("session_id"),
                     payload.get("callback_url")))
+            raw_uids = payload.get("uids")
+            uids = ([str(u).strip() for u in raw_uids if str(u).strip()]
+                    if isinstance(raw_uids, list) else None)
             if path == "/raccoon/keepalive":
-                return self._json(200, wb_raccoon.keepalive(cfg))
+                return self._json(200, wb_raccoon.keepalive(cfg, uids=uids))
             if path == "/raccoon/models/refresh":
                 return self._json(200, wb_raccoon.refresh_models(cfg))
             if path == "/raccoon/credits/refresh":
-                return self._json(200, wb_raccoon.refresh_credits(cfg))
+                return self._json(200, wb_raccoon.refresh_credits(cfg, uids=uids))
             if path == "/raccoon/accounts/checkin":
-                return self._json(200, wb_raccoon.checkin(cfg, uid))
+                return self._json(200, wb_raccoon.checkin(cfg, uid, uids=uids))
+            if path == "/raccoon/accounts/set-all":
+                return self._json(200, wb_raccoon.set_all(
+                    cfg, bool(payload.get("enabled", True)),
+                    uids=uids, reason=str(payload.get("reason") or "")))
             if not uid:
                 return self._error(400, "uid required", "invalid_request_error")
             if path == "/raccoon/accounts/credits":

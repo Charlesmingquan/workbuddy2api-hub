@@ -3769,16 +3769,23 @@ def _checkin_account(acct, cfg=None, timeout=15.0):
     return res
 
 
-def checkin(config, uid=""):
+def _normalize_uids(uids):
+    if not isinstance(uids, (list, tuple, set)):
+        return None
+    out = {str(u or "").strip() for u in uids if str(u or "").strip()}
+    return out or None
+
+
+def checkin(config, uid="", uids=None):
     depth = getattr(_AUTO_CHECKIN_SUPPRESS, "depth", 0)
     _AUTO_CHECKIN_SUPPRESS.depth = depth + 1
     try:
-        return _checkin(config, uid)
+        return _checkin(config, uid, uids=uids)
     finally:
         _AUTO_CHECKIN_SUPPRESS.depth = depth
 
 
-def _checkin(config, uid=""):
+def _checkin(config, uid="", uids=None):
     pool = pool_for(config["accounts_dir"])
     if uid:
         acct = pool.get(uid)
@@ -3788,10 +3795,13 @@ def _checkin(config, uid=""):
         res = checkin_account(acct, cfg=config)
         invalidate_overview()
         return res
+    uid_set = _normalize_uids(uids)
     results = []
     pending = []
     now = time.time()
     for acct in list(pool.accounts):
+        if uid_set is not None and acct.uid not in uid_set:
+            continue
         if acct.disabled:
             continue
         if acct.checked_in_today(now):
@@ -4002,12 +4012,16 @@ def test_account(config, uid):
         return {"ok": False, "uid": acct.uid, "message": str(exc)[:300]}
 
 
-def refresh_credits(config):
+def refresh_credits(config, uids=None):
     pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
     refreshed = 0
     errors = []
     for acct in list(pool.accounts):
-        if acct.disabled:
+        if uid_set is not None:
+            if acct.uid not in uid_set:
+                continue
+        elif acct.disabled:
             continue
         try:
             _ensure_token(acct, config)
@@ -4024,15 +4038,22 @@ def refresh_credits(config):
     }
 
 
-def keepalive(config):
+def keepalive(config, uids=None):
     pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
     refreshed = 0
     errors = []
     skew = float(config.get("refresh_skew_seconds", REFRESH_SKEW))
-    accounts = [
-        acct for acct in list(pool.accounts)
-        if not acct.disabled and getattr(acct, "tasks_enabled", True)
-    ]
+    if uid_set is not None:
+        accounts = [
+            acct for acct in list(pool.accounts)
+            if acct.uid in uid_set and not acct.disabled
+        ]
+    else:
+        accounts = [
+            acct for acct in list(pool.accounts)
+            if not acct.disabled and getattr(acct, "tasks_enabled", True)
+        ]
     random.shuffle(accounts)
     attempted = 0
     for acct in accounts:
@@ -4051,11 +4072,37 @@ def keepalive(config):
         except RaccoonError as exc:
             errors.append("%s: %s" % (acct.nickname, str(exc)[:160]))
     invalidate_overview()
+    checked_total = len(accounts) if uid_set is not None else len(pool.accounts)
     return {
         "ok": True,
         "refreshed": refreshed,
         "errors": errors[:3],
-        "message": "已检查 %d 个账号，续期 %d 个" % (len(pool.accounts), refreshed),
+        "message": "已检查 %d 个账号，续期 %d 个" % (checked_total, refreshed),
+    }
+
+
+def set_all(config, enabled, uids=None, reason=""):
+    pool = pool_for(config["accounts_dir"], trigger_auto=False)
+    uid_set = _normalize_uids(uids)
+    targets = [
+        acct for acct in list(pool.accounts)
+        if uid_set is None or acct.uid in uid_set
+    ]
+    updated = 0
+    for acct in targets:
+        if enabled:
+            if pool.enable(acct.uid):
+                updated += 1
+        else:
+            if pool.disable(acct.uid, reason=reason or "manual disable"):
+                updated += 1
+    invalidate_overview()
+    return {
+        "ok": True,
+        "enabled": bool(enabled),
+        "updated": updated,
+        "total": len(targets),
+        "message": ("已启用 %d 个小浣熊账号" if enabled else "已停用 %d 个小浣熊账号") % updated,
     }
 
 

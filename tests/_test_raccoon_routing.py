@@ -172,6 +172,8 @@ try:
         ("POST /raccoon/accounts/note", "POST", "/raccoon/accounts/note", {"uid": "10086", "note": "n1"}),
         ("POST /raccoon/accounts/disable", "POST", "/raccoon/accounts/disable", {"uid": "10086"}),
         ("POST /raccoon/accounts/enable", "POST", "/raccoon/accounts/enable", {"uid": "10086"}),
+        ("POST /raccoon/accounts/set-all disable", "POST", "/raccoon/accounts/set-all", {"enabled": False, "uids": ["10086"]}),
+        ("POST /raccoon/accounts/set-all enable", "POST", "/raccoon/accounts/set-all", {"enabled": True, "uids": ["10086"]}),
         ("POST /raccoon/keepalive", "POST", "/raccoon/keepalive", {}),
     ]:
         st_ep, obj_ep = call_json(method, ep, body, token=PANEL_TOK)
