@@ -2074,7 +2074,7 @@ def _best_cached_tokens(usage):
 def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_ms=None, fp=None,
                 account=None, outcome="completed", key=None, effort=None,
                 requested_model=None, fallback_from=None, realm=None, proxy_slot=None, proxy_exit=None,
-                kind="chat", media=None, request_id=None, status=None):
+                kind="chat", media=None, request_id=None, status=None, auto_retry=False):
     """Record one finished request as exactly one JSONL row.
 
     A request without a usage block still gets a row (flagged usage_missing):
@@ -2117,6 +2117,8 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
         row["fallback_from"] = fallback_from
     if request_id:
         row["request_id"] = request_id
+    if auto_retry:
+        row["auto_retry"] = True
     if status is not None:
         row["status"] = status
     if usage_missing:
@@ -2229,13 +2231,14 @@ def record_upstream_usage(upstream, requested_model, usage, **kwargs):
         usage = finalize(usage)
     billed_model = getattr(upstream, "_wb_billed_model", requested_model)
     fallback_from = getattr(upstream, "_wb_fallback_from", None)
+    auto_retry = bool(getattr(upstream, "_wb_auto_retry", False))
     # 出口归因（#743）：每条完成行都带上响应对象的账号槽位与实际出口。
     account = POOL.get(getattr(upstream, "_wb_account_uid", "")) if POOL else None
     if account is not None:
         kwargs.setdefault("proxy_slot", account.proxy_slot)
         kwargs.setdefault("proxy_exit", egress_exit(account.proxy))
     record_usage(billed_model, usage, requested_model=requested_model,
-                 fallback_from=fallback_from, **kwargs)
+                 fallback_from=fallback_from, auto_retry=auto_retry, **kwargs)
 
 
 def _persist_usage(row, fail_label):
@@ -2311,7 +2314,7 @@ def upstream_failure_response(handler, model, exc, t_start, key_id=None):
 def record_error(model, status, message, elapsed_ms=None, account=None,
                  usage=None, stream=None, ttft_ms=None, gen_ms=None, fp=None,
                  outcome="failed", key=None, realm=None, proxy_slot=None,
-                 proxy_exit=None, kind="chat", request_id=None):
+                 proxy_exit=None, kind="chat", request_id=None, auto_retry=False):
     """Record one failed request as exactly one JSONL row.
 
     Passing the account uid records which account the request was bound to, so
@@ -2347,6 +2350,8 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
         row["stream"] = bool(stream)
     if request_id:
         row["request_id"] = request_id
+    if auto_retry:
+        row["auto_retry"] = True
     if ttft_ms is not None:
         row["ttft_ms"] = ttft_ms
     if gen_ms is not None:
@@ -20217,7 +20222,7 @@ def _fallback_model_catalog(realm):
 def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=None,
                   allow_product_switch=True,
                   pin_account=None, defer_egress_success=False,
-                  allowed_accounts=None, allowed_models=None):
+                  allowed_accounts=None, allowed_models=None, extra_exclude=None):
     # Refresh the daily guards before picking. The scan underneath is
     # incremental and TTL-cached, so this is a stat() plus a cached dict on
     # the hot path, and an account parked by any of the guards is skipped
@@ -20402,7 +20407,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
     turn_request_id = wb_identity.new_turn_request_id()
     ready_total = _texts_count_ready(model)
     total = 1 if pinned is not None else max(1, ready_total)
-    tried = set()
+    tried = set(extra_exclude or ())
     # 这一轮请求已经记过账的账号：重试轮（transient_hits 后 tried.clear() 整池
     # 重轮）会把同一个账号再挑一遍，若每次都记，一次请求就能给同一个账号记上
     # 好几笔 fails/degrade——池子越空、重轮越频繁，越容易把一个刚抖了一下的
@@ -20645,6 +20650,14 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
             try:
                 resp = wb_accounts.urlopen(req, timeout=header_timeout,
                                            proxy=account.proxy)
+                # 流式「正文响应超时」= 首包后相邻数据之间的最大空闲；
+                # 非流式在 _chat_nonstream_response 里用同一个配置做总预算。
+                try:
+                    idle_timeout = float(wb_settings.stream_idle_timeout(
+                        ACCOUNTS_DIR, model,
+                        (upstream_body or {}).get("reasoning_effort") or ""))
+                except Exception:
+                    pass
                 _apply_stream_idle_timeout(resp, idle_timeout)
                 account.note_success(model=model)
                 if rescue_allowed and rescue_stage > 0 and fallback_hops == 0:
@@ -21076,6 +21089,8 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                 continue
         # Model 6004 fallback loop: hop at most MAX_FALLBACK_HOPS times when
         # 6004 / quota cap exhausted the current model across eligible accounts.
+        # 只由本次 open_upstream 内真实返回的 429/6004 驱动；流式/非流式的
+        # 正文超时重试只是重开新调用，不经过这里，所以不会因超时换模型。
         if slot_held is not None:
             account_slot_release(slot_held)
             slot_held = None
@@ -33925,11 +33940,22 @@ class Handler(BaseHTTPRequestHandler):
             return upstream_failure_response(self, model, exc, t_start,
                                              self._key_id())
         with upstream:
+            # 正文/空闲超时重试：第一段同账号同模型（reopen_stream），
+            # 第二段仍超时才换账号同模型（reopen_other_account）。两者只是
+            # 重新 open_upstream()，不会继承/置位 6004；因此这两段重试
+            # 不触发下面 open_upstream 里的 6004 模型降级循环。
             def reopen_stream():
                 # Same account, same egress: only the TCP connection is new.
                 return open_upstream(
                     payload, session_key=session_key, target_realm=served_realm,
                     prebuilt_body=forwarded, pin_account=account,
+                    defer_egress_success=True,
+                    **key_open_kwargs(getattr(self, "key_entry", None)))
+            def reopen_other_account():
+                # 300s 无正文的中断：换账号、同模型重开一次。
+                return open_upstream(
+                    payload, session_key=session_key, target_realm=served_realm,
+                    prebuilt_body=forwarded, extra_exclude={account.uid},
                     defer_egress_success=True,
                     **key_open_kwargs(getattr(self, "key_entry", None)))
             if want_stream:
@@ -33938,9 +33964,11 @@ class Handler(BaseHTTPRequestHandler):
                     # 回退到 CodeArts 之后没有「同号重连」这回事：realm 变了，
                     # 不能拿 CodeArts 的流去跟 WorkBuddy 的账号配对。
                     reopen=None if served_realm in ("codearts", "raccoon") else reopen_stream,
+                    reopen_other=None if served_realm in ("codearts", "raccoon") else reopen_other_account,
                     realm=served_realm)
             return self._chat_nonstream_response(
                 upstream, model, fp, account, t_start, effort=effort,
+                reopen=None if served_realm in ("codearts", "raccoon") else reopen_stream,
                 realm=served_realm)
 
     def _open_codearts_chat(self, payload, session_key):
@@ -34274,8 +34302,8 @@ class Handler(BaseHTTPRequestHandler):
                 session_key=session_key, realm=served_realm, effort=effort)
 
     def _chat_stream_response(self, upstream, model, fp, account, t_start, effort=None,
-                              reopen=None, headers_sent=False, retried=False,
-                              realm=None):
+                              reopen=None, reopen_other=None, headers_sent=False,
+                              retried=False, retried_same=False, realm=None):
             if not headers_sent:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -34291,6 +34319,7 @@ class Handler(BaseHTTPRequestHandler):
             # sent, like the upstream frames rewritten below.
             echo_model = client_facing_model(self, model)
             emitted = False
+            content_emitted = False
             last_usage = None
             first_ms = None
             streamed_text = []
@@ -34325,10 +34354,16 @@ class Handler(BaseHTTPRequestHandler):
                     del out_buf[:]
 
             def write_chunk(payload):
-                nonlocal emitted, first_ms
+                nonlocal emitted, first_ms, content_emitted
                 if first_ms is None:
                     first_ms = int((time.time() - t_start) * 1000)
                 emitted = True
+                # “正文”才算内容：role / reasoning / 空 content 都不算。
+                # 300s 无正文时可以换账号重开，不会让客户端看到半截正文。
+                if not content_emitted and (
+                        '"tool_calls"' in payload
+                        or re.search(r'"content"\s*:\s*"[^"]', payload)):
+                    content_emitted = True
                 out_buf.append(f"data: {payload}\n\n".encode("utf-8"))
 
             def release(actions):
@@ -34469,6 +34504,59 @@ class Handler(BaseHTTPRequestHandler):
                     # The egress did not finish the read; record it here instead
                     # of at header time so the streak can actually grow.
                     wb_egress.note_transient(egress_key)
+                idle_timeout = (
+                    isinstance(exc, (socket.timeout, TimeoutError))
+                    or "timed out" in str(exc).lower())
+                if idle_timeout and not content_emitted:
+                    # 第一段：同账号同模型重开（正文超时默认行为）。
+                    # 注意：这里重开的是新的 open_upstream 调用；saw_6004 在
+                    # 每次调用里独立初始化，超时本身不可能置位它，也就不会
+                    # 走进 6004 降级。只有重开时上游真的返回 429/6004 才会。
+                    if not retried_same and reopen is not None:
+                        try:
+                            upstream.close()
+                        except Exception:
+                            pass
+                        new_upstream = None
+                        try:
+                            new_upstream, new_account, new_effort = reopen()
+                        except Exception:
+                            new_upstream = None
+                        if new_upstream is not None:
+                            try:
+                                new_upstream._wb_auto_retry = True
+                                return self._chat_stream_response(
+                                    new_upstream, model, fp, new_account, t_start,
+                                    effort=new_effort, reopen=None, reopen_other=reopen_other,
+                                    headers_sent=True, retried_same=True, realm=realm)
+                            finally:
+                                try:
+                                    new_upstream.close()
+                                except Exception:
+                                    pass
+                    # 第二段：同账号仍超时，再换账号同模型重开一次。
+                    if (not retried and reopen_other is not None):
+                        try:
+                            upstream.close()
+                        except Exception:
+                            pass
+                        new_upstream = None
+                        try:
+                            new_upstream, new_account, new_effort = reopen_other()
+                        except Exception:
+                            new_upstream = None
+                        if new_upstream is not None:
+                            try:
+                                new_upstream._wb_auto_retry = True
+                                return self._chat_stream_response(
+                                    new_upstream, model, fp, new_account, t_start,
+                                    effort=new_effort, reopen=None, reopen_other=None,
+                                    headers_sent=True, retried=True, realm=realm)
+                            finally:
+                                try:
+                                    new_upstream.close()
+                                except Exception:
+                                    pass
                 if not emitted and reopen is not None:
                     # Nothing reached the client yet, so a transparent retry on
                     # the same account/egress looks like a TCP reconnect. One
@@ -34499,7 +34587,8 @@ class Handler(BaseHTTPRequestHandler):
                              usage=last_usage, stream=True, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
                              fp=fp, outcome="upstream_aborted", realm=realm,
-                             key=self._key_id())
+                             key=self._key_id(),
+                             auto_retry=bool(getattr(upstream, "_wb_auto_retry", False)))
                 try:
                     release(leak_filter.flush())
                     if out_buf:
@@ -34544,24 +34633,85 @@ class Handler(BaseHTTPRequestHandler):
             return
 
     def _chat_nonstream_response(self, upstream, model, fp, account, t_start, effort=None,
-                                 realm=None):
+                                 reopen=None, retried=False, realm=None):
         egress_on = wb_settings.egress_backoff_enabled(ACCOUNTS_DIR)
         egress_key = None
         if egress_on:
             egress_key = wb_upstream_pool.egress_key(
                 account.chat_base_url() + getattr(account, "chat_path", CHAT_PATH),
                 account.proxy)
+        body_timeout = wb_settings.body_timeout_seconds(
+            ACCOUNTS_DIR, model, effort or "")
+        timed_out = {"v": False}
+        body_start = time.time()
+
+        def _abort_body_read():
+            timed_out["v"] = True
+            try:
+                raw = getattr(upstream, "raw", None)
+                if raw is not None and hasattr(raw, "shutdown"):
+                    raw.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+            try:
+                upstream.close()
+            except Exception:
+                pass
+
+        body_timer = threading.Timer(body_timeout, _abort_body_read)
+        body_timer.daemon = True
+        body_timer.start()
         try:
             result = aggregate_stream(upstream, model, None)
         except Exception as exc:
             status = 400 if isinstance(exc, StreamRequestError) else 502
             if status == 502 and egress_on and egress_key:
                 wb_egress.note_transient(egress_key)
-            record_error(model, status, str(exc), elapsed_ms=int((time.time() - t_start) * 1000),
-                         account=account.uid, realm=realm, key=self._key_id())
-            return self._error(status, f"upstream stream error: {exc}",
+            # Timer 与 socket read timeout 可能同时到点：慢机器上 read 先抛，
+            # 定时器回调还没跑，单看 timed_out 会漏掉这次重试。
+            body_elapsed = time.time() - body_start
+            if (not timed_out["v"] and body_elapsed >= body_timeout
+                    and (isinstance(exc, (socket.timeout, TimeoutError))
+                         or "timed out" in str(exc).lower())):
+                timed_out["v"] = True
+            # 正文超时（非流式、还没给客户端任何字节）：同账号同模型重试一次。
+            if (timed_out["v"] and not retried and reopen is not None
+                    and not isinstance(exc, StreamRequestError)):
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+                new_upstream = None
+                try:
+                    new_upstream, new_account, new_effort = reopen()
+                except Exception:
+                    new_upstream = None
+                if new_upstream is not None:
+                    try:
+                        new_upstream._wb_auto_retry = True
+                        return self._chat_nonstream_response(
+                            new_upstream, model, fp, new_account, t_start,
+                            effort=new_effort, reopen=None, retried=True,
+                            realm=realm)
+                    finally:
+                        try:
+                            new_upstream.close()
+                        except Exception:
+                            pass
+            message = str(exc)
+            if timed_out["v"]:
+                message = "body timeout after %ss: %s" % (body_timeout, message)
+            record_error(model, status, message,
+                         elapsed_ms=int((time.time() - t_start) * 1000),
+                         account=account.uid, realm=realm, key=self._key_id(),
+                         auto_retry=bool(getattr(upstream, "_wb_auto_retry", False)))
+            return self._error(status, f"upstream stream error: {message}",
                                "invalid_request_error" if status == 400 else "server_error")
         finally:
+            try:
+                body_timer.cancel()
+            except Exception:
+                pass
             try:
                 upstream.close()
             except Exception:

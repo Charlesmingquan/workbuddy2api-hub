@@ -297,7 +297,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 375 个套件：284 个 Python + 91 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 379 个套件：287 个 Python + 92 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - `tests/_visual_recent.py` 是同一类手动检查器：用合成 fixture 起一份 1480 宽的「请求列表」，验证失败徽章点开的详情弹窗、四个过滤下拉真的把参数发到 `/usage/recent`，并把列表 / 弹窗 / 筛选条截图写到系统临时目录的 `wb-visual-recent/`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
@@ -305,6 +305,10 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ---
 
 ## 七、版本更新记录 (Changelog)
+
+### Unreleased
+
+- **上游正文响应超时与两段自动重试**：新增 `upstream.body_timeout_seconds`（默认 300）及按思考强度 / 模型 / 模型×强度覆盖，优先级 `cross > model > effort > global`。流式作为首包后相邻数据空闲上限（未显式配置时保留 `idle_timeout_seconds` 语义）；非流式作为读完正文总预算。无正文超时先同账号同模型重试一次，仍超时再换账号同模型一次；usage 打 `auto_retry`，面板显示「上游中断自动重试」。超时重试不触发 6004 降级，只有重开时上游真实返回 6004 才走既有降级。
 
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
 

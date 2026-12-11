@@ -826,7 +826,9 @@ def next_local_4am(now=None):
                          4, 0, 0, 0, 0, -1))
     if stamp <= now:
         stamp += 86400
-    return stamp
+    # 14018 的余额保护必须至少覆盖一分钟：否则 03:59:xx 命中时只停几秒，
+    # 账号立刻又被派发出去继续撞同一个积分耗尽错误。正常时段仍等到 04:00。
+    return max(stamp, now + 61.0)
 
 
 # Account-level failure governance. A repeatedly soft-limited credential

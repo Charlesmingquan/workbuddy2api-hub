@@ -32,6 +32,10 @@ class UpstreamSettingsTests(unittest.TestCase):
         self.assertEqual(cfg, {
             "header_timeout_seconds": 120,
             "idle_timeout_seconds": 300,
+            "body_timeout_seconds": 300,
+            "body_timeout_by_effort": {},
+            "body_timeout_by_model": {},
+            "body_timeout_by_model_effort": {},
             "device_token": "",
             "device_token_file": "",
         })

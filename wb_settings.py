@@ -2319,21 +2319,58 @@ def set_ui_language(accounts_dir, value):
 UPSTREAM_DEFAULTS = {
     "header_timeout_seconds": 120,
     "idle_timeout_seconds": 300,
+    "body_timeout_seconds": 300,
+    "body_timeout_by_effort": {},
+    "body_timeout_by_model": {},
+    "body_timeout_by_model_effort": {},
     "device_token": "",
     "device_token_file": "",
 }
+
+
+def _clean_timeout_map(raw):
+    """Normalize {key: seconds}; invalid entries are ignored (panel validates)."""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for key, value in raw.items():
+        name = str(key or "").strip()
+        if not name:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int):
+            continue
+        if not 1 <= value <= 86400:
+            continue
+        out[name] = value
+    return out
 
 
 def validate_upstream_patch(raw):
     """Strict validation for a panel-saved upstream patch."""
     out = {}
     for key, value in (raw or {}).items():
-        if key in ("header_timeout_seconds", "idle_timeout_seconds"):
+        if key in ("header_timeout_seconds", "idle_timeout_seconds", "body_timeout_seconds"):
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError("%s must be a whole number of seconds" % key)
             if value < 1:
                 raise ValueError("%s cannot be less than 1" % key)
             out[key] = value
+        elif key in ("body_timeout_by_effort", "body_timeout_by_model",
+                     "body_timeout_by_model_effort"):
+            if not isinstance(value, dict):
+                raise ValueError("%s must be an object" % key)
+            cleaned = {}
+            for name, seconds in value.items():
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("%s keys must be non-empty strings" % key)
+                if isinstance(seconds, bool) or not isinstance(seconds, int):
+                    raise ValueError("%s[%r] must be a whole number of seconds"
+                                     % (key, name))
+                if not 1 <= seconds <= 86400:
+                    raise ValueError("%s[%r] must be between 1 and 86400"
+                                     % (key, name))
+                cleaned[name.strip()] = seconds
+            out[key] = cleaned
         elif key in ("device_token", "device_token_file"):
             if not isinstance(value, str):
                 raise ValueError("%s must be a string" % key)
@@ -2350,12 +2387,79 @@ def upstream_config(accounts_dir):
     out = {}
     for key, default in UPSTREAM_DEFAULTS.items():
         value = stored.get(key, default)
-        if key in ("header_timeout_seconds", "idle_timeout_seconds"):
+        if key in ("header_timeout_seconds", "idle_timeout_seconds",
+                   "body_timeout_seconds"):
             out[key] = (value if isinstance(value, int) and not isinstance(value, bool)
                         and value >= 1 else default)
+        elif key in ("body_timeout_by_effort", "body_timeout_by_model",
+                     "body_timeout_by_model_effort"):
+            out[key] = _clean_timeout_map(value)
         else:
             out[key] = value.strip() if isinstance(value, str) else default
     return out
+
+
+def stream_idle_timeout(accounts_dir, model="", effort=""):
+    """流式空闲超时：显式配置过正文超时则用它，否则保持旧 idle_timeout。
+
+    这样老安装改过 idle_timeout_seconds（例如 600）不会被新默认 300 悄悄改掉；
+    面板保存过正文超时后，流式也按新配置（含 model/effort 覆盖）执行。
+    """
+    stored = load(accounts_dir).get("upstream")
+    stored = stored if isinstance(stored, dict) else {}
+    # set_upstream_config 会把默认值一起落盘，所以不能只按「键是否存在」判断；
+    # 只有真正改过正文超时（偏离默认 300）或配了覆盖表时才接管流式空闲。
+    try:
+        base = int(stored.get("body_timeout_seconds", 300))
+    except (TypeError, ValueError):
+        base = 300
+    overrides = any(stored.get(key) for key in (
+        "body_timeout_by_effort", "body_timeout_by_model",
+        "body_timeout_by_model_effort"))
+    if overrides or base != 300:
+        return body_timeout_seconds(accounts_dir, model, effort)
+    cfg = upstream_config(accounts_dir)
+    idle = cfg.get("idle_timeout_seconds", 300)
+    return int(idle) if isinstance(idle, int) and idle >= 1 else 300
+
+
+def body_timeout_seconds(accounts_dir, model="", effort=""):
+    """正文响应超时（秒）：model|effort > model > effort > 全局 > 300。
+
+    非流式：拿到响应头后读完整个正文的总预算；流式：首包后相邻数据的空闲
+    上限（经 stream_idle_timeout 解析，未显式配置时沿用 idle_timeout）。
+    键匹配大小写不敏感；model 也接受去掉 -sg/-cn 后缀的基线名。
+    """
+    cfg = upstream_config(accounts_dir)
+    base = cfg.get("body_timeout_seconds", 300)
+    model = str(model or "").strip()
+    effort = str(effort or "").strip().lower()
+    variants = [model]
+    low = model.lower()
+    for suffix in ("-sg", "-cn"):
+        if low.endswith(suffix):
+            variants.append(model[:-len(suffix)])
+    cross = cfg.get("body_timeout_by_model_effort") or {}
+    by_model = cfg.get("body_timeout_by_model") or {}
+    by_effort = cfg.get("body_timeout_by_effort") or {}
+    if effort:
+        for name in variants:
+            for key, value in cross.items():
+                k = str(key)
+                if "|" not in k:
+                    continue
+                m, e = k.split("|", 1)
+                if m.strip().lower() == name.lower() and e.strip().lower() == effort:
+                    return int(value)
+    for name in variants:
+        for key, value in by_model.items():
+            if str(key).strip().lower() == name.lower():
+                return int(value)
+    if effort:
+        for key, value in by_effort.items():
+            if str(key).strip().lower() == effort:
+                return int(value)
+    return int(base) if isinstance(base, int) and base >= 1 else 300
 
 
 def set_upstream_config(accounts_dir, cfg):
@@ -2366,7 +2470,13 @@ def set_upstream_config(accounts_dir, cfg):
     clean = validate_upstream_patch(current)
     with _lock:
         data = load(accounts_dir)
-        data["upstream"] = deep_merge(data.get("upstream"), clean)
+        merged = deep_merge(data.get("upstream"), clean)
+        # 三张超时映射表按「整表替换」：空表要能清空旧覆盖，深度合并做不到。
+        for key in ("body_timeout_by_effort", "body_timeout_by_model",
+                    "body_timeout_by_model_effort"):
+            if key in clean:
+                merged[key] = clean[key]
+        data["upstream"] = merged
         save(accounts_dir, data)
     return clean
 

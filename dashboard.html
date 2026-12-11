@@ -12536,6 +12536,46 @@ html:not([data-ui="next"]) table.account-cards .acct-actions-row{flex-wrap:wrap 
       <section data-cat="limits" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
+            <h2 class="tw-section-title">上游正文响应超时 <em id="setBodyTimeoutState"></em></h2>
+            <div class="tw-help">
+              流式请求：首包后相邻数据之间的最大空闲；非流式请求：拿到响应头后等待正文读完的总上限（秒）。超时后先<b>同账号、同模型</b>重试一次，仍超时再换账号、同模型重试。默认 300。
+            </div>
+            <div class="tw-help">
+              覆盖优先级：模型×思考强度 &gt; 模型 &gt; 思考强度 &gt; 全局。留空表示跟随上一级。
+            </div>
+          </div>
+          <div class="tw-form-actions">
+            <label class="tw-check-row">
+              <input id="setBodyTimeout" type="number" min="1" step="1" style="width:90px">
+              秒
+            </label>
+            <button onclick="saveBodyTimeout(this)">保存</button>
+          </div>
+        </div>
+        <div class="tw-settings-grid" style="margin-top:8px">
+          <div class="tw-field">
+            <div class="tw-field-label">按思考强度（秒，留空跟随全局）</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <label class="tw-check-row">low <input id="setBodyTimeoutLow" type="number" min="1" step="1" style="width:72px"></label>
+              <label class="tw-check-row">medium <input id="setBodyTimeoutMedium" type="number" min="1" step="1" style="width:72px"></label>
+              <label class="tw-check-row">high <input id="setBodyTimeoutHigh" type="number" min="1" step="1" style="width:72px"></label>
+              <label class="tw-check-row">max <input id="setBodyTimeoutMax" type="number" min="1" step="1" style="width:72px"></label>
+            </div>
+          </div>
+          <div class="tw-field tw-field-wide">
+            <div class="tw-field-label">按模型（每行 model=秒）</div>
+            <textarea id="setBodyTimeoutModels" class="tw-control tw-textarea" placeholder="hy4flash-free=300&#10;deepseek-v4.1-flash=180"></textarea>
+          </div>
+          <div class="tw-field tw-field-wide">
+            <div class="tw-field-label">模型×思考强度（每行 model|effort=秒）</div>
+            <textarea id="setBodyTimeoutCross" class="tw-control tw-textarea" placeholder="hy4flash-free|high=420&#10;deepseek-v4.1-flash|max=600"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section data-cat="limits" data-settings-group="stability">
+        <div class="tw-section-head">
+          <div>
             <h2 class="tw-section-title">账号级并发上限 <em id="setAccountConcurrentState"></em></h2>
             <div class="tw-help">
               一个上游账号同时最多接几个请求。0 = 不限（默认，跟没这个功能一样）；1 = 一个账号同时只接一个；N = 一个账号最多同时接 N 个。
@@ -22309,6 +22349,9 @@ async function refreshInner(gen, polled){
         +   (r.fallback_from && r.fallback_from !== r.model
               ? ' <span class="badge mini warn" title="触发 6004 降级：原模型 ' + esc(r.requested_model || r.fallback_from) + ' → 实际服务 ' + esc(r.model) + '">降级自 ' + esc(r.requested_model || r.fallback_from) + '</span>'
               : '')
+        +   (r.auto_retry
+              ? ' <span class="badge mini warn" title="上游流式中断（空闲超时，无正文），网关已自动换账号、同模型重试">上游中断自动重试</span>'
+              : '')
         + '</td>'
         + '<td data-label="推理强度">' + (r.reasoning_effort ? ('<span class="badge-effort">' + esc(r.reasoning_effort) + '</span>') : '<span style="color:var(--dim)">—</span>') + '</td>'
         + '<td class="mono" style="font-size:11px;color:var(--dim)" data-label="账号" title="' + esc(r.account||'') + '">' + esc(acctName(r.account)) + '</td>'
@@ -22507,7 +22550,7 @@ function openRecentFailDetail(idx){
   const code = Number(r.status) > 0 ? String(Number(r.status)) : '';
   const pairs = [
     ['时间', String(r.iso || '').replace('T', ' ') || '—'],
-    ['模型', (r.model || '—') + (r.fallback_from && r.fallback_from !== r.model ? ('（降级自 ' + (r.requested_model || r.fallback_from) + '）') : '')],
+    ['模型', (r.model || '—') + + (r.fallback_from && r.fallback_from !== r.model ? ('（降级自 ' + (r.requested_model || r.fallback_from) + '）') : '') + (r.auto_retry ? '（上游中断自动重试）' : '')],
     ['账号', (RECENT_RENDER.acctName(r.account) || '—') + (r.account ? '（' + String(r.account).slice(0, 8) + '…）' : '')],
     ['API Key', r.key_name || r.key || '—'],
     ['HTTP 状态', code || '—'],
@@ -24963,6 +25006,33 @@ async function loadSettings(showToast, opts){
         headerTimeoutState.textContent = headerTimeoutDefault ? '(默认 120 秒)' : '(' + headerTimeout + ' 秒)';
         headerTimeoutState.style.color = headerTimeoutDefault ? 'var(--dim)' : 'var(--accent2)';
       }
+      const upstreamCfg = data.upstream || {};
+      const bodyTimeout = upstreamCfg.body_timeout_seconds;
+      const bodyTimeoutInput = document.getElementById('setBodyTimeout');
+      if(bodyTimeoutInput){
+        bodyTimeoutInput.value = (typeof bodyTimeout === 'number') ? bodyTimeout : 300;
+      }
+      const bodyTimeoutState = document.getElementById('setBodyTimeoutState');
+      if(bodyTimeoutState){
+        const isDefault = (typeof bodyTimeout !== 'number') || bodyTimeout === 300;
+        bodyTimeoutState.textContent = isDefault ? '(默认 300 秒)' : '(' + bodyTimeout + ' 秒)';
+        bodyTimeoutState.style.color = isDefault ? 'var(--dim)' : 'var(--accent2)';
+      }
+      const byEffort = upstreamCfg.body_timeout_by_effort || {};
+      ['low','medium','high','max'].forEach(function(name){
+        const el = document.getElementById('setBodyTimeout' + name.charAt(0).toUpperCase() + name.slice(1));
+        if(el) el.value = (typeof byEffort[name] === 'number') ? byEffort[name] : '';
+      });
+      const modelsEl = document.getElementById('setBodyTimeoutModels');
+      if(modelsEl){
+        modelsEl.value = Object.keys(upstreamCfg.body_timeout_by_model || {})
+          .map(function(k){ return k + '=' + upstreamCfg.body_timeout_by_model[k]; }).join('\n');
+      }
+      const crossEl = document.getElementById('setBodyTimeoutCross');
+      if(crossEl){
+        crossEl.value = Object.keys(upstreamCfg.body_timeout_by_model_effort || {})
+          .map(function(k){ return k + '=' + upstreamCfg.body_timeout_by_model_effort[k]; }).join('\n');
+      }
       applyDeviceTokenStatus(data.device_token_status);
       applyDesktopChatCompat(data.desktop_chat_compat === true);
       const logDbEnabled = data.log_db_enabled === true;
@@ -26725,6 +26795,72 @@ async function saveHeaderTimeout(btn){
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
   } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* 上游正文响应超时：全局 + effort / model / model|effort 覆盖。
+   只影响非流式请求的正文读取；流式仍走 idle 超时。 */
+function parseBodyTimeoutLines(text, cross){
+  const out = {};
+  (text || '').split(/\r?\n/).forEach(function(line){
+    const raw = line.trim();
+    if(!raw) return;
+    const eq = raw.indexOf('=');
+    if(eq <= 0) throw new Error('格式应为 key=秒：' + raw);
+    const key = raw.slice(0, eq).trim();
+    const val = Math.floor(Number(raw.slice(eq + 1).trim()));
+    if(!key) throw new Error('缺少键名：' + raw);
+    if(!isFinite(val) || val < 1 || val > 86400){
+      throw new Error('秒数应为 1–86400 的整数：' + raw);
+    }
+    if(cross && key.indexOf('|') <= 0){
+      throw new Error('交叉项格式应为 model|effort=秒：' + raw);
+    }
+    out[key] = val;
+  });
+  return out;
+}
+
+async function saveBodyTimeout(btn){
+  const el = document.getElementById('setBodyTimeout');
+  const globalValue = Math.floor(Number(el && el.value));
+  if(!isFinite(globalValue) || globalValue < 1 || globalValue > 86400){
+    toast('请输入 1–86400 的整数秒', 'bad');
+    return;
+  }
+  const byEffort = {};
+  for(const name of ['low','medium','high','max']){
+    const input = document.getElementById('setBodyTimeout' + name.charAt(0).toUpperCase() + name.slice(1));
+    const raw = input && input.value !== '' ? Math.floor(Number(input.value)) : null;
+    if(raw === null) continue;
+    if(!isFinite(raw) || raw < 1 || raw > 86400){
+      toast('思考强度 ' + name + ' 的秒数应为 1–86400', 'bad');
+      return;
+    }
+    byEffort[name] = raw;
+  }
+  let byModel, byCross;
+  try{
+    byModel = parseBodyTimeoutLines(document.getElementById('setBodyTimeoutModels').value, false);
+    byCross = parseBodyTimeoutLines(document.getElementById('setBodyTimeoutCross').value, true);
+  }catch(e){
+    toast(e.message, 'bad');
+    return;
+  }
+  if(btn) btn.disabled = true;
+  try{
+    await postJSON('/settings/save', {upstream: {
+      body_timeout_seconds: globalValue,
+      body_timeout_by_effort: byEffort,
+      body_timeout_by_model: byModel,
+      body_timeout_by_model_effort: byCross,
+    }});
+    toast('已保存：上游正文响应超时 ' + globalValue + ' 秒', 'ok');
+    loadSettings();
+  }catch(e){
+    toast('保存失败: ' + e.message, 'bad');
+  }finally{
     if(btn) btn.disabled = false;
   }
 }
