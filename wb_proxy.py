@@ -15132,7 +15132,7 @@ def advertise_unified_models(data, unified, realm):
     return data + extra
 
 
-def resolve_unified_model_in_payload(payload, realm):
+def resolve_unified_model_in_payload(payload, realm, handler=None):
     """Resolve one client-facing unified name for the request's exit.
 
     All protocol entry points call this before translation: chat,
@@ -15150,11 +15150,24 @@ def resolve_unified_model_in_payload(payload, realm):
             original, realm, ACCOUNTS_DIR)
         payload["model"] = resolved
         if translated:
+            # 只挂在 handler 上，不写回 payload：请求体不能把内部字段带给上游。
+            # 用量行从 handler 取它，面板在模型后显示「对外名 xxx」。
+            if handler is not None:
+                handler._wb_unified_name = original
             log("model      : %r is not served by %s; using %r from the unified table"
                 % (original, realm, resolved), tag="catalog")
     except Exception:
         pass
     return payload
+
+
+def _fp_with_unified(fp, handler):
+    """把本次请求命中的统一对外名并入 fingerprint，最终写进 usage 行。"""
+    out = dict(fp) if isinstance(fp, dict) else {}
+    name = getattr(handler, "_wb_unified_name", None)
+    if name:
+        out["unified_name"] = name
+    return out
 
 
 def model_entry(mid, meta, realm=None):
@@ -32745,7 +32758,7 @@ class Handler(BaseHTTPRequestHandler):
                 "invalid_request_error")
         explicit_realm = self._request_realm()
         req_realm = explicit_realm or CURRENT_REALM
-        resolve_unified_model_in_payload(payload, req_realm)
+        resolve_unified_model_in_payload(payload, req_realm, self)
         session_key = extract_session_key(self.headers, payload)
         # 工具可能在顶层，也可能整份在 input 的 additional_tools 条目里。回程
         # 的两处取值（custom_names 判定条目类型、request_meta 回显工具清单）
@@ -32768,7 +32781,7 @@ class Handler(BaseHTTPRequestHandler):
         model = payload.get("model") or "deepseek-v4.1-flash"
         want_stream = bool(payload.get("stream"))
         t_start = time.time()
-        fp = prompt_fingerprint(chat_req.get("messages"))
+        fp = _fp_with_unified(prompt_fingerprint(chat_req.get("messages")), self)
         # Log the level the request will actually run at, not just what the
         # client typed: when the client omits `reasoning_effort` the gateway
         # fills in the model's default (deepseek-* get one), so a bare
@@ -33138,7 +33151,7 @@ class Handler(BaseHTTPRequestHandler):
         """Serve an Anthropic Messages request through the chat pipeline."""
         explicit_realm = self._request_realm()
         req_realm = explicit_realm or CURRENT_REALM
-        resolve_unified_model_in_payload(payload, req_realm)
+        resolve_unified_model_in_payload(payload, req_realm, self)
         web_meta = None
         try:
             import wb_webgateway
@@ -33167,7 +33180,7 @@ class Handler(BaseHTTPRequestHandler):
                 # 真会话（流式 / 已续轮）仍走前缀亲和，顺手把第 2 轮绑定过继。
                 prebind_prefix_second_turn(chat_req)
         t_start = time.time()
-        fp = prompt_fingerprint(chat_req.get("messages"))
+        fp = _fp_with_unified(prompt_fingerprint(chat_req.get("messages")), self)
         try:
             client_ip = self.client_address[0] if self.client_address else ""
         except Exception:
@@ -33831,7 +33844,7 @@ class Handler(BaseHTTPRequestHandler):
         # this exit's real id *after* the realm is known but before any
         # key/banned/disabled check, so a model closed on another exit cannot
         # leak here. _client_model still holds the original for key checks.
-        resolve_unified_model_in_payload(payload, req_realm)
+        resolve_unified_model_in_payload(payload, req_realm, self)
         model = payload.get("model") or "hy4-preview"
         if req_realm == "codearts":
             blocked = self._banned_model_error(payload.get("model")) or self._key_model_error(payload.get("model"))
@@ -33860,7 +33873,7 @@ class Handler(BaseHTTPRequestHandler):
                 key_label(self._key_id()) or "-",
             )
         )
-        fp = prompt_fingerprint(forwarded.get("messages"))
+        fp = _fp_with_unified(prompt_fingerprint(forwarded.get("messages")), self)
         try:
             blocked = self._cross_realm_error(payload.get("model"), req_realm)
             if blocked:
@@ -33992,7 +34005,7 @@ class Handler(BaseHTTPRequestHandler):
         model = payload.get("model") or "glm-5.2"
         want_stream = bool(payload.get("stream"))
         t_start = time.time()
-        fp = prompt_fingerprint(payload.get("messages"))
+        fp = _fp_with_unified(prompt_fingerprint(payload.get("messages")), self)
         try:
             upstream, account, effort, served_realm = (
                 wb_realm_fallback.open_cross_upstream(
@@ -34165,7 +34178,7 @@ class Handler(BaseHTTPRequestHandler):
         model = payload.get("model") or wb_raccoon.DEFAULT_MODEL
         want_stream = bool(payload.get("stream"))
         t_start = time.time()
-        fp = prompt_fingerprint(payload.get("messages"))
+        fp = _fp_with_unified(prompt_fingerprint(payload.get("messages")), self)
         try:
             upstream, account, effort, served_realm = (
                 wb_realm_fallback.open_cross_upstream(

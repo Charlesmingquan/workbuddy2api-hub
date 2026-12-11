@@ -22306,6 +22306,9 @@ async function refreshInner(gen, polled){
         return '<tr>'
         + '<td class="mono c-time" data-label="时间">' + esc((r.iso||'').replace('T',' ').slice(5)) + '</td>'
         + '<td class="mono c-model" data-label="模型">' + esc(r.model)
+        +   (r.unified_name
+              ? ' <span class="badge mini" title="互备模型表（统一模型 / 出口映射）命中：对外名 ' + esc(r.unified_name) + ' → 实际模型 ' + esc(r.model) + '">对外名' + esc(r.unified_name) + '</span>'
+              : '')
         +   (r.fallback_from && r.fallback_from !== r.model
               ? ' <span class="badge mini warn" title="触发 6004 降级：原模型 ' + esc(r.requested_model || r.fallback_from) + ' → 实际服务 ' + esc(r.model) + '">降级自 ' + esc(r.requested_model || r.fallback_from) + '</span>'
               : '')
@@ -22507,7 +22510,7 @@ function openRecentFailDetail(idx){
   const code = Number(r.status) > 0 ? String(Number(r.status)) : '';
   const pairs = [
     ['时间', String(r.iso || '').replace('T', ' ') || '—'],
-    ['模型', (r.model || '—') + (r.fallback_from && r.fallback_from !== r.model ? ('（降级自 ' + (r.requested_model || r.fallback_from) + '）') : '')],
+    ['模型', (r.model || '—') + (r.unified_name ? ('（对外名 ' + r.unified_name + '）') : '') + (r.fallback_from && r.fallback_from !== r.model ? ('（降级自 ' + (r.requested_model || r.fallback_from) + '）') : '')],
     ['账号', (RECENT_RENDER.acctName(r.account) || '—') + (r.account ? '（' + String(r.account).slice(0, 8) + '…）' : '')],
     ['API Key', r.key_name || r.key || '—'],
     ['HTTP 状态', code || '—'],
