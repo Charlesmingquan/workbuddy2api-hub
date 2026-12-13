@@ -258,6 +258,19 @@ class CodeArtsServerError(CodeArtsError):
         self.retryable = retryable
 
 
+class CodeArtsContentBlocked(CodeArtsUpstreamError):
+    """上游内容审核拦截（如华为云 InferHub.ModelArts.81011.403）。
+
+    这是**请求内容**被审核拒绝，不是账号坏、也不是网关故障：网关应如实回 403，
+    不打账号冷却、不重试。携带 account_uid 便于归因。
+    """
+    def __init__(self, message, status=403, code=None, account_uid=None):
+        super(CodeArtsContentBlocked, self).__init__(message, status=status, code=code)
+        self.http_status = 403
+        self.account_uid = account_uid
+        self.retryable = False
+
+
 # ---------------------------------------------------------------------------
 # 配置
 # ---------------------------------------------------------------------------
@@ -2002,6 +2015,151 @@ def build_chat_body(payload, session_key=None):
     return body
 
 
+# ------------------------------------------------------------------ 拒答取证
+_CODEARTS_REFUSAL_DIAG_LIMIT = 2 * 1024 * 1024
+
+
+def _redact_snippet(text, limit):
+    import re as _re
+    raw = str(text or "")
+    out = _re.sub(r'data:[^;,"\s]+;base64,[A-Za-z0-9+/=\s]+', 'data:<redacted>', raw)
+    out = _re.sub(r'(?i)(bearer\s+)[A-Za-z0-9._\-]+', r'\1<redacted>', out)
+    out = _re.sub(r'[A-Za-z0-9_\-]{32,}', '<redacted>', out)
+    out = _re.sub(r'\b[0-9a-fA-F]{24,}\b', '<redacted>', out)
+    if len(out) > limit:
+        out = out[:limit] + '…(+%d chars)' % (len(raw) - limit)
+    return out
+
+
+def _looks_like_refusal(message):
+    t = str(message or '').strip()
+    if len(t) < 12:
+        return False
+    low = t.lower()
+    return any(m in low for m in (
+        '抱歉', '无法提供', '我无法', '不能提供', '作为 ai', '作为一个',
+        'sorry', 'cannot', 'can not', "can't", 'unable to', 'not able to'))
+
+
+def _refusal_snapshot(body):
+    msgs = body.get('messages') if isinstance(body, dict) else None
+    msgs = msgs if isinstance(msgs, list) else []
+    roles, total, last_user, last_any = {}, 0, '', ''
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        role = str(m.get('role') or '?')
+        roles[role] = roles.get(role, 0) + 1
+        content = m.get('content')
+        if isinstance(content, list):
+            text = ' '.join(str(pp.get('text', '')) for pp in content if isinstance(pp, dict))
+        else:
+            text = str(content or '')
+        total += len(text)
+        last_any = text
+        if role == 'user' and text.strip():
+            last_user = text
+    tools = body.get('tools') if isinstance(body, dict) else None
+    names = []
+    if isinstance(tools, list):
+        for t in tools:
+            if isinstance(t, dict):
+                fn = t.get('function') if isinstance(t.get('function'), dict) else t
+                nm = fn.get('name') if isinstance(fn, dict) else None
+                if nm:
+                    names.append(str(nm)[:48])
+    import hashlib
+    fp = hashlib.sha256()
+    for m in msgs:
+        if isinstance(m, dict):
+            c = m.get('content')
+            ln = len(c) if isinstance(c, str) else (len(c) if isinstance(c, list) else 0)
+            fp.update(('%s:%d;' % (m.get('role'), ln)).encode('utf-8', 'ignore'))
+    return {'msg_count': len(msgs), 'roles': roles, 'total_chars': total,
+            'tools_count': len(names), 'tool_names': names[:40],
+            'last_user_preview': _redact_snippet(last_user, 800),
+            'last_message_preview': _redact_snippet(last_any, 400),
+            'fingerprint': fp.hexdigest()[:32]}
+
+
+def _write_refusal_diag(record):
+    try:
+        directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'usage')
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, 'codearts-refusal-diag.jsonl')
+        try:
+            if os.path.getsize(path) > _CODEARTS_REFUSAL_DIAG_LIMIT:
+                os.replace(path, path + '.1')
+        except OSError:
+            pass
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + '\n')
+    except Exception:
+        pass
+
+
+def _dump_refusal_body(stream, code):
+    if '81011' not in str(code):
+        return None
+    body = getattr(stream, '_diag_body', None)
+    if not isinstance(body, dict):
+        return None
+    try:
+        raw = json.dumps(body, ensure_ascii=False).encode('utf-8', 'replace')
+    except Exception:
+        return None
+    if len(raw) > 24 * 1024 * 1024:
+        return None
+    try:
+        import gzip
+        directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'usage')
+        os.makedirs(directory, exist_ok=True)
+        stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        path = os.path.join(directory, 'codearts-refusal-body-%s.json.gz' % stamp)
+        data = gzip.compress(raw, 9)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'wb') as fh:
+            fh.write(data)
+        try:
+            # 用 os.listdir 代替 glob，避免便携运行时额外依赖 Lib/glob.py。
+            prefix, suffix = 'codearts-refusal-body-', '.json.gz'
+            files = sorted(name for name in os.listdir(directory)
+                           if name.startswith(prefix) and name.endswith(suffix))
+            for old in files[:-5]:
+                os.unlink(os.path.join(directory, old))
+        except Exception:
+            pass
+        return path, len(raw), len(data)
+    except Exception:
+        return None
+
+
+def _capture_refusal_diag(stream, code, message):
+    try:
+        snap = _refusal_snapshot(getattr(stream, '_diag_body', None) or {})
+        rec = {'at': round(time.time(), 3),
+               'iso': datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+               'model': getattr(stream, 'model', ''),
+               'account': getattr(getattr(stream, 'acct', None), 'uid', None),
+               'error_code': str(code), 'error_msg': _redact_snippet(message, 600)}
+        rec.update(snap)
+        dump = _dump_refusal_body(stream, code)
+        if dump:
+            rec['body_dump'], rec['body_raw_bytes'], rec['body_gz_bytes'] = dump
+        _write_refusal_diag(rec)
+        try:
+            from wb_proxy import log as _plog
+            _plog('codearts refusal diag: model=%s code=%s msgs=%s tools=%s fp=%s -> usage/codearts-refusal-diag.jsonl'
+                  % (rec['model'], rec['error_code'], snap.get('msg_count'),
+                     snap.get('tools_count'), snap.get('fingerprint')),
+                  level='WARNING', tag='codearts')
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
 def _chat_headers(acct, chat_id, session_id, benefit):
     headers = {
         "Content-Type": "application/json",
@@ -2203,6 +2361,12 @@ class CodeArtsStream(object):
                     raise CodeArtsUpstreamError(
                         message, status=429, code="UPSTREAM_STREAM_REJECTED")
                 raise CodeArtsBadRequest(message, status=400, code=str(code))
+            if _looks_like_refusal(message):
+                _capture_refusal_diag(self, code, message)
+            if "81011" in str(code):
+                raise CodeArtsContentBlocked(
+                    message, code=str(code),
+                    account_uid=getattr(self.acct, "uid", None))
             raise CodeArtsUpstreamError(message, code=str(code))
 
     def _chunk(self, delta, finish=None):
@@ -2821,6 +2985,10 @@ def _client_chat(acct, body, session_key):
             reason = getattr(exc, "reason", None) or exc
             raise CodeArtsUnavailable("连不上 CodeArts 聊天接口：%s" % reason)
         stream = CodeArtsStream(resp, model, acct, acct.pool)
+        try:
+            stream._diag_body = body
+        except Exception:
+            pass
         stream.seed_credit_baseline(credit_baseline)
         try:
             stream.preflight()
@@ -2949,6 +3117,10 @@ def open_chat(config, body, session_key=None, allowed_accounts=None):
             pool.release(acct)
             exclude.add(acct.uid)
             last_error = exc
+        except CodeArtsContentBlocked as exc:
+            pool.release(acct)
+            last_error = exc
+            raise
         except CodeArtsUpstreamError as exc:
             # 「这个号调不了这个模型」≠「这个号坏了」：只标记 (账号, 模型)，
             # 不记账号级错误。否则一条无权的模型名会连累整池冷却 10 分钟，

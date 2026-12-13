@@ -2363,7 +2363,7 @@ def upstream_failure_response(handler, model, exc, t_start, key_id=None):
         # 上游 5xx（如 CodeArts 504 Backend timeout）如实透传对应状态码，
         # 不再一律压成 502——否则客户端把「后端超时」误当网关故障。
         passthrough = getattr(exc, "http_status", None)
-        status = passthrough if isinstance(passthrough, int) and 500 <= passthrough <= 599 else 502
+        status = passthrough if isinstance(passthrough, int) and 400 <= passthrough <= 599 else 502
     record_error(model, status, message,
                  elapsed_ms=int((time.time() - t_start) * 1000),
                  account=getattr(exc, "account_uid", None),
@@ -2373,6 +2373,8 @@ def upstream_failure_response(handler, model, exc, t_start, key_id=None):
                               " - add or enable one at the dashboard (/)")
     if status == 504:
         return handler._error(504, "upstream timeout: %s" % exc)
+    if 400 <= status < 500:
+        return handler._error(status, str(exc))
     return handler._error(status, "upstream unreachable: %s" % exc)
 
 

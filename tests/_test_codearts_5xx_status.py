@@ -68,5 +68,42 @@ try:
 finally:
     P.record_error = _orig_rec
 
+
+print("== 81011 内容审核 -> 403 ==")
+try:
+    cb = C.CodeArtsContentBlocked("抱歉，我无法提供关于您提问内容的建议。",
+                                  code="InferHub.ModelArts.81011.403", account_uid="acctY")
+except Exception as exc:  # 兼容旧结构
+    cb = exc
+check("是 CodeArtsUpstreamError 子类", isinstance(cb, C.CodeArtsUpstreamError))
+check("http_status=403", getattr(cb, "http_status", None) == 403, getattr(cb, "http_status", None))
+check("retryable=False", getattr(cb, "retryable", None) is False)
+_orig_rec2 = P.record_error
+P.record_error = lambda *a, **k: None
+try:
+    h4 = _Handler()
+    P.upstream_failure_response(h4, "m", cb, t_start=0)
+    check("回 403（不是 502）", h4.calls and h4.calls[0][0] == 403, h4.calls)
+finally:
+    P.record_error = _orig_rec2
+
+print("== 内嵌 81011 帧应抛 ContentBlocked ==")
+import io as _io, json as _json
+raw = _io.BytesIO(b"data: " + _json.dumps(
+    {"error_code": "InferHub.ModelArts.81011.403",
+     "error_msg": "抱歉，我无法提供关于您提问内容的建议。"}, ensure_ascii=False).encode() + b"\n\n")
+class _A: uid="acctZ"; nickname="z"
+class _Pl:
+    def release(self,*a,**k): pass
+st = C.CodeArtsStream(raw, "deepseek-v4.1-flash-1017", _A(), _Pl())
+try:
+    for _ in st:
+        pass
+    check("应抛 CodeArtsContentBlocked", False)
+except C.CodeArtsContentBlocked:
+    check("应抛 CodeArtsContentBlocked", True)
+except Exception as exc:
+    check("应抛 CodeArtsContentBlocked", False, type(exc).__name__)
+
 print("\nPASS=%d FAIL=%d" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)
