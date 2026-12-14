@@ -10074,6 +10074,26 @@ html[data-ui="next"] #pulse{display:grid;grid-template-columns:minmax(0,2fr) min
 #columnChoices input{width:16px;height:16px;accent-color:var(--accent)}
 #columnDialog small{display:block;color:var(--dim);margin-top:6px}
 </style>
+<style id="pulse-classic-enable">
+/* 传统控制台布局补齐新版的总览卡片：上游只在 html[data-ui="next"] 下显示 #pulse。 */
+html:not([data-ui="next"]) #pulse{display:grid!important;grid-template-columns:minmax(0,2fr) minmax(250px,1fr)!important;gap:16px!important;margin:16px 0!important}
+html:not([data-ui="next"]) #pulse:has(#pulseHealth[hidden]){grid-template-columns:minmax(0,1fr)!important}
+html:not([data-ui="next"]) #pulse section{min-width:0;margin:0!important;padding:18px 20px!important;background:var(--panel,#fff)!important;border:1px solid var(--line,#d5cfbc)!important;border-radius:12px!important;box-shadow:0 1px 2px #1118270d}
+html:not([data-ui="next"]) #pulse #liveStrip{grid-column:1/-1!important}
+html:not([data-ui="next"]) #pulse h2{margin:0!important;font-size:16px!important}
+html:not([data-ui="next"]) #pulseMetrics{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin:14px 0!important}
+html:not([data-ui="next"]) #pulseMetrics button{background:var(--panel2,#f6f5f1)!important;border:1px solid transparent!important;border-radius:10px!important;padding:8px 12px!important;text-align:left!important;color:var(--dim,#6b7280)!important;box-shadow:none!important;font-size:12px!important;white-space:normal!important;overflow-wrap:anywhere!important}
+html:not([data-ui="next"]) #pulseMetrics button[aria-pressed=true]{border-color:var(--accent,#6d5efc)!important;color:var(--accent,#6d5efc)!important;background:var(--accent-soft,#f1efff)!important}
+html:not([data-ui="next"]) #pulseMetrics b{display:block!important;margin-top:4px!important;font-size:18px!important;color:var(--fg,#111827)!important;font-variant-numeric:tabular-nums!important}
+html:not([data-ui="next"]) #pulsePlot{display:flex!important;align-items:stretch!important;height:94px!important;gap:2px!important;background:repeating-linear-gradient(to top,var(--line,#d5cfbc) 0 1px,transparent 1px 33%)!important;color:var(--dim,#6b7280)!important}
+html:not([data-ui="next"]) #pulseAxis{display:flex!important;justify-content:space-between!important;color:var(--dim,#6b7280)!important;font-size:11px!important;margin-top:4px!important;font-variant-numeric:tabular-nums!important}
+html:not([data-ui="next"]) #pulseHealth .pulse-count{padding:12px 0!important;border-bottom:1px solid var(--line,#d5cfbc)!important;font-size:13px!important}
+html:not([data-ui="next"]) #pulseHealth .pulse-count:last-child{border:0!important}
+@media(max-width:960px){
+  html:not([data-ui="next"]) #pulse{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+  html:not([data-ui="next"]) #pulse section{padding:14px!important}
+}
+</style>
 </head>
 <body>
 <header>
@@ -18743,7 +18763,7 @@ function applyTableSort(id, rootEl, force){
   /* 账号表分页且有表头排序时，全量已在 renderAccounts 里排好、这一页只是切片：
      页内只挂表头装饰、不重排，列类型沿用全量推断的那份——只看这 50 行推断，
      某列这一页全是「—」就会被判成不可排，箭头被摘、顺序也可能跟全量对不上。 */
-  const fixedKinds = (id === 'accounts' && !rootEl) ? ACCT_FIXED_KINDS : null;
+  const fixedKinds = (id === 'accounts' && !rootEl && !force) ? ACCT_FIXED_KINDS : null;
   const kinds = (fixedKinds && fixedKinds.length === ths.length)
     ? fixedKinds : ths.map((th, i) => colKind(id, i, body, ths.length));
   // 账号表是 5 秒重绘的：以 localStorage 里用户点过的选择为准，

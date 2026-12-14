@@ -306,6 +306,11 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 ## 七、版本更新记录 (Changelog)
 
+### Unreleased
+
+- **传统布局总览卡片**：控制台布局补齐新版「网关实时负载 / 用量趋势 / 账号概况」展示，覆盖上游仅 `html[data-ui="next"]` 显示 `#pulse` 的限制；保留响应式与现有刷新入口。
+- **面板排序与便携包修复**：账号表强制排序不再套用页内固定列类型，修复自动刷新后排序漂移；便携运行时补齐 `Lib/glob.py`。
+
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
 
 ---

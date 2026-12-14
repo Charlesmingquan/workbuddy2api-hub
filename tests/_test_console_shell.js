@@ -84,6 +84,10 @@ check(/openRecentRequests\(\)\{[\s\S]{0,200}applyConsoleView\('requests'\)/.test
   '请求记录要切到自己的视图');
 check(/if\(!window\.__NEXT_UI__ && tab === 'gateway'\) applyConsoleView\('overview'\)/.test(script),
   '从左侧菜单回到网关页时应回到概览视图');
+check(/id="pulse-classic-enable"/.test(html), '传统布局缺少 #pulse 启用样式');
+check(/html:not\(\[data-ui="next"\]\) #pulse\{[\s\S]{0,240}display:grid!important/.test(html),
+  '传统布局 #pulse 必须覆盖上游 display:none');
+check(/window\.refreshPulse\s*=\s*refresh/.test(script), '用量趋势刷新入口缺失');
 check(/\.console-view-hidden\{display:none!important\}/.test(html),
   '缺少视图收起的样式');
 
