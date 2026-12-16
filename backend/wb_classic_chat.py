@@ -1,6 +1,7 @@
 """ChatRoutes mixin for the public gateway. See wb_proxy for runtime composition."""
 
 import json
+import wb_workers
 import os
 import re
 import socket
@@ -357,7 +358,7 @@ class ChatRoutes:
                             continue
                         maybe = None
                         try:
-                            maybe = json.loads(data)
+                            maybe = wb_workers.decode_event(data)
                         except Exception:
                             maybe = None
                         failure = app._sse_error_fields(maybe)

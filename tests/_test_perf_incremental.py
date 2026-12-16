@@ -194,14 +194,21 @@ def ref_perf_stats(sample=5000, realm=None, since=None, until=None):
             walls.append(r["elapsed_ms"])
             for b in (mb, rb, ab):
                 b["walls"].append(r["elapsed_ms"])
-        if r.get("tokens_per_sec"):
-            tok_rates.append(r["tokens_per_sec"])
+        # Independent oracle for historical rows without derived metrics.
+        speed, hit = r.get("tokens_per_sec"), r.get("cache_hit_pct")
+        if not r.get("usage_missing"):
+            if speed is None and (r.get("gen_ms") or 0)>0 and (r.get("completion_tokens") or 0)>0:
+                speed = round(1000*r["completion_tokens"]/r["gen_ms"], 2)
+            if hit is None and (r.get("prompt_tokens") or 0)>0 and r.get("cached_tokens") is not None:
+                hit = round(100*r["cached_tokens"]/r["prompt_tokens"], 1)
+        if speed:
+            tok_rates.append(speed)
             for b in (mb, rb, ab):
-                b["tok_rates"].append(r["tokens_per_sec"])
-        if r.get("cache_hit_pct") is not None:
-            hits.append(r["cache_hit_pct"])
+                b["tok_rates"].append(speed)
+        if hit is not None:
+            hits.append(hit)
             for b in (mb, rb, ab):
-                b["hits"].append(r["cache_hit_pct"])
+                b["hits"].append(hit)
 
     def block(vals):
         if not vals:
@@ -285,6 +292,16 @@ def ref_perf_stats(sample=5000, realm=None, since=None, until=None):
 _lt = time.localtime()
 TODAY0 = time.mktime((_lt.tm_year, _lt.tm_mon, _lt.tm_mday, 0, 0, 0, 0, 0, -1))
 ANCHOR = TODAY0 + 600.0            # 今天 00:10，测试窗口都围着它取
+
+
+import wb_usage_sqlite as rates
+legacy = dict(prompt_tokens=4719, cached_tokens=4480, completion_tokens=200, gen_ms=2000)
+check("historical rates", rates.derived_rates(legacy) == (100.0, 94.9))
+check("do not replace zero values", rates.derived_rates(dict(legacy, tokens_per_sec=0, cache_hit_pct=0)) == (0, 0))
+check("unknown usage", rates.derived_rates(dict(legacy, usage_missing=True)) == (None, None))
+check("missing cache, no time", rates.derived_rates(dict(prompt_tokens=20, gen_ms=0)) == (None, None))
+check("bad historical counters", rates.derived_rates(dict(legacy, gen_ms="bad", cached_tokens=[])) == (None, None))
+check("zero cached tokens", rates.derived_rates(dict(legacy, cached_tokens=0)) == (100.0, 0.0))
 
 
 def row(at, model="m-a", account="u1", realm="intl", outcome="completed",

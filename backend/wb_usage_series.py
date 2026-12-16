@@ -473,6 +473,10 @@ def usage_timeseries(realm=None, range=None, since=None, until=None,
         if hit is not None and (now - hit[0]) < ttl:
             return hit[1]
         data = app._usage_timeseries_uncached(r, lo, hi, step)
+        # Cap distinct custom time ranges even when the source never changes.
+        app._series_cache.pop(key, None)
+        while len(app._series_cache) >= 16:
+            app._series_cache.pop(next(iter(app._series_cache)))
         app._series_cache[key] = (time.time(), data)
     return data
 

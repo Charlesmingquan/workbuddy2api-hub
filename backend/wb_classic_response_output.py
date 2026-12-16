@@ -1,6 +1,7 @@
 """Responses output and event conversion. See wb_proxy for runtime composition."""
 
 import json
+import wb_workers
 import os
 import time
 import wb_webtools
@@ -459,7 +460,7 @@ def stream_responses_events(upstream, model, holder):
         if not data:
             continue
         try:
-            chunk = json.loads(data)
+            chunk = wb_workers.decode_event(data)
         except Exception:
             continue
         failure = app._sse_error_fields(chunk)

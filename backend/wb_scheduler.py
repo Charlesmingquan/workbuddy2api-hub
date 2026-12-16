@@ -123,6 +123,8 @@ class Scheduler:
         # 默认排程对齐 Sliverkiss/workbuddy2api (CST 24小时制)；实际值从
         # settings.json 的 schedule 段读取，缺省 / 非法回落这些默认值。
         self.checkin_hours = [9, 21]
+        # 国际版签到独立于国内版随机福利时段：始终按 schedule.checkin 固定整点执行。
+        self.intl_checkin_hours = [9, 21]
         self.travel_hours = [9, 21]
         self.codearts_checkin_hours = self.checkin_hours
         self.raccoon_checkin_hours = self.checkin_hours
@@ -477,8 +479,10 @@ class Scheduler:
             self._hour_jitter_map.clear()
         self.checkin_jitter_minutes = jitter
         checkin = [] if "checkin" in random_tasks else hours["checkin"]
+        intl_checkin = hours["checkin"]
         travel = [] if "travel" in random_tasks else hours["travel"]
         changed = (checkin != self.checkin_hours or travel != self.travel_hours
+                   or intl_checkin != getattr(self, "intl_checkin_hours", [])
                    or hours["checkin"] != self.codearts_checkin_hours
                    or hours["keepalive"] != self.keepalive_hours
                    or hours["cat"] != self.cat_hours
@@ -486,6 +490,7 @@ class Scheduler:
                    or random_tasks != self.cn_rewards_tasks
                    or random_state != self.cn_rewards_state)
         self.checkin_hours = checkin
+        self.intl_checkin_hours = intl_checkin
         self.travel_hours = travel
         self.codearts_checkin_hours = hours["checkin"]
         self.raccoon_checkin_hours = hours["checkin"]
@@ -495,7 +500,8 @@ class Scheduler:
         self.cn_rewards_tasks = random_tasks
         self.cn_rewards_state = random_state
         self.all_hours = sorted(set(checkin + travel + self.codearts_checkin_hours
-                                    + self.keepalive_hours + self.cat_hours))
+                                    + self.intl_checkin_hours + self.keepalive_hours
+                                    + self.cat_hours))
         if changed:
             self._calc_next_fire()
         return changed
@@ -593,6 +599,10 @@ class Scheduler:
         regular = not daily_chat_only and not cn_rewards
         run_checkin = ("checkin" in cn_rewards
                        or (regular and (force or cycle_hour in self.checkin_hours)))
+        # 国际版每日签到（默认开启，settings.intl_checkin）：国内版随机福利
+        # 时段只影响 checkin_hours，国际版始终按固定签到时段执行。
+        run_intl_checkin = (regular and not cn_rewards and self._intl_checkin_on()
+                            and (force or cycle_hour in self.intl_checkin_hours))
         run_travel = ("travel" in cn_rewards
                       or (regular and (force or cycle_hour in self.travel_hours)))
         run_claim = "claim" in cn_rewards
@@ -706,42 +716,47 @@ class Scheduler:
                         else:
                             self.log(f"! 账号 [{uid8}] Token 保活刷新失败: {acc.last_error}")
 
-            # 2. 如果是国内版账号，检查每日签到与猫猫旅行
-            if acc.realm == "cn" and task_active:
-                if run_checkin:
-                    if acc.can_checkin():
-                        self.log(f"检测到国内版账号 [{uid8}] 今日尚未签到，执行自动签到...")
-                        acct_touched = _pause_if_needed(acct_touched)
+            # 2. 每日签到：国内版 Buddy 加油站 / 国际版每日签到。
+            #    国内版走 checkin_hours（随机福利开启时由 cn_rewards 触发），
+            #    国际版走独立的 intl_checkin_hours（需要 settings.intl_checkin 开启）。
+            checkin_due = (run_checkin if acc.realm == "cn"
+                           else run_intl_checkin if acc.realm == "intl" else False)
+            if task_active and checkin_due and acc.can_checkin():
+                realm_label = "国内版" if acc.realm == "cn" else "国际版"
+                self.log(f"检测到{realm_label}账号 [{uid8}] 今日尚未签到，执行自动签到...")
+                acct_touched = _pause_if_needed(acct_touched)
+                res = acc.checkin(trigger="scheduler")
+                # 失败只重试一次：上游“请求处理中，请勿重复操作”、瞬时 DNS /
+                # 429 很常见，立刻放弃会把本来能成功的账号记成失败；但绝不无限
+                # 重试，避免把定时批次变成对上游的持续轰炸（PR #94）。
+                if not res.get("ok") and not getattr(acc, "account_banned", False):
+                    err_text = str(res.get("error") or res.get("msg") or "")
+                    if any(k in err_text for k in (
+                            "请求处理中", "稍后重试", "Temporary failure",
+                            "HTTP 429", "timeout", "超时")):
+                        self.log(f"账号 [{uid8}] 签到首次未成功（{err_text[:60]}），"
+                                 f"5~10s 后重试一次")
+                        self._pause(random.uniform(5.0, 10.0))
                         res = acc.checkin(trigger="scheduler")
-                        # 失败只重试一次：上游“请求处理中，请勿重复操作”、瞬时 DNS /
-                        # 429 很常见，立刻放弃会把本来能成功的账号记成失败；但绝不无限
-                        # 重试，避免把定时批次变成对上游的持续轰炸（PR #94）。
-                        if not res.get("ok") and not getattr(acc, "account_banned", False):
-                            err_text = str(res.get("error") or res.get("msg") or "")
-                            if any(k in err_text for k in (
-                                    "请求处理中", "稍后重试", "Temporary failure",
-                                    "HTTP 429", "timeout", "超时")):
-                                self.log(f"账号 [{uid8}] 签到首次未成功（{err_text[:60]}），"
-                                         f"5~10s 后重试一次")
-                                self._pause(random.uniform(5.0, 10.0))
-                                res = acc.checkin(trigger="scheduler")
-                        if res.get("ok"):
-                            checkin_count += 1
-                            self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")
-                        else:
-                            self.log(f"! 账号 [{uid8}] 自动签到未成功: {res.get('error') or res.get('msg')}")
-                        self._pause(1.0)
+                if res.get("ok"):
+                    checkin_count += 1
+                    self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")
+                else:
+                    self.log(f"! 账号 [{uid8}] 自动签到未成功: {res.get('error') or res.get('msg')}")
+                self._pause(1.0)
 
-                    if acc.can_report_activity():
-                        self.log(f"检测到国内版账号 [{uid8}] 今日尚未活跃上报，执行对话活跃上报...")
-                        acct_touched = _pause_if_needed(acct_touched)
-                        res = acc.report_activity()
-                        if res.get("ok"):
-                            report_count += 1
-                            self.log(f"✓ 账号 [{uid8}] {res.get('msg')}")
-                        else:
-                            self.log(f"! 账号 [{uid8}] 对话活跃上报失败: {res.get('error') or res.get('msg')}")
-                        self._pause(1.0)
+            # 3. 如果是国内版账号，检查成长活跃上报与猫猫旅行
+            if acc.realm == "cn" and task_active:
+                if run_checkin and acc.can_report_activity():
+                    self.log(f"检测到国内版账号 [{uid8}] 今日尚未活跃上报，执行对话活跃上报...")
+                    acct_touched = _pause_if_needed(acct_touched)
+                    res = acc.report_activity()
+                    if res.get("ok"):
+                        report_count += 1
+                        self.log(f"✓ 账号 [{uid8}] {res.get('msg')}")
+                    else:
+                        self.log(f"! 账号 [{uid8}] 对话活跃上报失败: {res.get('error') or res.get('msg')}")
+                    self._pause(1.0)
 
                 if run_claim:
                     acct_touched = _pause_if_needed(acct_touched)
@@ -800,7 +815,7 @@ class Scheduler:
                         self.log(f"🌙 {line}")
                     self._pause(1.0)
 
-            # 3. 如果是国际版账号，检查每日活跃对话 (送 30/50 积分福利)
+            # 4. 如果是国际版账号，检查每日活跃对话 (送 30/50 积分福利)
             if acc.realm == "intl" and task_active and run_daily_chat:
                 if acc.can_daily_chat():
                     daily_chat_targets.append(acc)
@@ -817,7 +832,7 @@ class Scheduler:
         codearts_keepalive_count = self._run_codearts_keepalive(run_keepalive)
         raccoon_checkin_count = self._run_raccoon_checkin(raccoon_checkin)
         raccoon_keepalive_count = self._run_raccoon_keepalive(run_keepalive)
-        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，CodeArts 签到 {codearts_checkin_count} 个，CodeArts 保活 {codearts_keepalive_count} 个，小浣熊签到 {raccoon_checkin_count} 个，小浣熊保活 {raccoon_keepalive_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
+        self.log(f"巡检完成：Token保活 {refreshed_count} 个，每日签到 {checkin_count} 个，CodeArts 签到 {codearts_checkin_count} 个，CodeArts 保活 {codearts_keepalive_count} 个，小浣熊签到 {raccoon_checkin_count} 个，小浣熊保活 {raccoon_keepalive_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
         return True
 
     def _codearts_keepalive_pending(self, run_keepalive):
@@ -1056,6 +1071,16 @@ class Scheduler:
         except Exception:
             return True
 
+    def _intl_checkin_on(self):
+        """Read the intl check-in switch; skip automatic actions on read errors."""
+        directory = getattr(self.pool, "dir", "") or ""
+        if not directory:
+            return False
+        try:
+            return bool(wb_settings.intl_checkin_enabled(directory))
+        except Exception:
+            return False
+
     def _daily_chat_concurrency(self):
         directory = getattr(self.pool, "dir", "") or ""
         if not directory:
@@ -1282,6 +1307,8 @@ class Scheduler:
             return "/".join("%02d:00" % h for h in hours)
 
         checkin = _hhmm(self.checkin_hours)
+        intl_checkin = _hhmm(self.intl_checkin_hours)
+        intl_checkin_label = intl_checkin if self._intl_checkin_on() else "未启用"
         travel = _hhmm(self.travel_hours)
         keepalive = _hhmm(self.keepalive_hours)
         cat = _hhmm(self.cat_hours)
@@ -1293,8 +1320,8 @@ class Scheduler:
         mode_cn = ("%s (签到 %s · 猫猫旅行 %s · 每日活跃上报 · "
                    "Token保活 %s · 夜猫 %s) + 模型额度窗口探针"
                    % (mode, checkin_time, travel_time, keepalive, cat))
-        mode_intl = ("账号 Token 自动保活与凭证常驻 (每日 %s 集中巡检) "
-                     "+ 模型额度窗口探针" % keepalive)
+        mode_intl = ("国际版每日签到 %s · 账号 Token 自动保活与凭证常驻 (每日 %s 集中巡检) "
+                     "+ 模型额度窗口探针" % (intl_checkin_label, keepalive))
         return {
             "enabled": self.enabled,
             "mode": mode_cn,

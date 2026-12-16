@@ -47,10 +47,11 @@ check('每日任务区块标题是「每日任务」',
   /<h2 class="tw-section-title">每日任务<\/h2>/.test(daily));
 check('每日任务区块有总入口',
   /<button class="primary" id="btnRunAllDailyTasks" onclick="runAllDailyTasks\(this\)">一键执行每日任务<\/button>/.test(daily));
-check('国际版签到仍在每日任务区块',
-  /<button class="primary" id="btnPageDailyChat" onclick="doDailyChat\(this\)">一键国际版签到<\/button>/.test(daily) &&
+check('国际版签到与每日活跃仍在每日任务区块',
+  /<button class="primary" id="btnPageIntlCheckin" onclick="doIntlCheckin\(this\)">一键国际版签到<\/button>/.test(daily) &&
+  /<button class="primary" id="btnPageDailyChat" onclick="doDailyChat\(this\)">一键国际版活跃打卡<\/button>/.test(daily) &&
   /id="btnPageDailyChatPending"[^>]*onclick="doDailyChatPending\(this\)"/.test(daily));
-check('优先 Flash 开关位于国际版每日签到区块',
+check('优先 Flash 开关位于国际版每日活跃区块',
   /id="taskDailyChatPreferFlash"[^>]*checked[^>]*onchange="saveDailyChatPreferFlash\(this\)"/.test(daily));
 check('设置页不再重复显示优先 Flash 开关',
   !html.includes('id="setDailyChatPreferFlash"'));
@@ -62,8 +63,9 @@ check('连登管家是每日任务单项入口',
   /<button\b[^>]*id="btnRunStreakBonus"[^>]*onclick="triggerStreakBonus\(this\)">连登管家与抽奖<\/button>/.test(daily));
 check('夜猫子是每日任务单项入口',
   /<button\b[^>]*id="btnRunNightTask"[^>]*onclick="triggerNightTask\(this\)">夜猫子任务<\/button>/.test(daily));
-check('每日任务保留国际版活跃状态和国内版七项状态',
-  daily.includes('id="intlTodayActiveState"') && daily.includes('class="cn-welfare-summary"') &&
+check('每日任务保留国际版签到/活跃状态和国内版七项状态',
+  daily.includes('id="intlTodayCheckinState"') && daily.includes('id="intlTodayActiveState"') &&
+  daily.includes('class="cn-welfare-summary"') &&
   ['cnTodayCheckinState', 'catState', 'cnTotalGranted', 'stkDays', 'makeupCards', 'lotteryChances', 'nrgBalance']
     .every(id => daily.includes('<dd id="' + id + '">')));
 check('每日任务区块豁免 win-capped 限高并取消内部滚动与吸顶首行',
@@ -140,12 +142,14 @@ assert.ok(start >= 0 && end > start, '找不到 runAllDailyTasks，测试需要�
 const calls = [];
 const toasts = [];
 const doDailyChatPending = async () => { calls.push('intl'); return false; };
+const doIntlCheckin = async () => { calls.push('intl-checkin'); return false; };
 const triggerBuddyCheckin = async (btn, uid) => { calls.push('checkin:' + uid); return true; };
 const triggerCatTravel = async (btn, uid) => { calls.push('cat:' + uid); return true; };
 const triggerStreakBonus = async (btn, uid) => { calls.push('streak:' + uid); return false; };
 const triggerNightTask = async (btn, uid) => { calls.push('night:' + uid); return true; };
 const toast = (msg, kind) => { toasts.push({msg: msg, kind: kind}); };
 const elements = {
+  btnPageIntlCheckin: {disabled: false},
   btnPageDailyChatPending: {disabled: false},
   btnPageCheckin: {disabled: false},
   btnCatTravel: {disabled: false},
@@ -155,11 +159,11 @@ const elements = {
 const document = {getElementById: id => elements[id] || null};
 
 const factory = new Function(
-  'document', 'toast', 'doDailyChatPending', 'triggerBuddyCheckin',
+  'document', 'toast', 'doIntlCheckin', 'doDailyChatPending', 'triggerBuddyCheckin',
   'triggerCatTravel', 'triggerStreakBonus', 'triggerNightTask',
   script.slice(start, end) + '\nreturn runAllDailyTasks;'
 );
-const runAll = factory(document, toast, doDailyChatPending,
+const runAll = factory(document, toast, doIntlCheckin, doDailyChatPending,
   triggerBuddyCheckin, triggerCatTravel, triggerStreakBonus, triggerNightTask);
 
 (async () => {
@@ -190,11 +194,12 @@ const runAll = factory(document, toast, doDailyChatPending,
   await runAll({disabled: false, textContent: '一键执行每日任务'}, ['uid-a']);
   check('失败步骤不会中断后续步骤',
     JSON.stringify(calls) === JSON.stringify([
-      'intl', 'checkin:uid-a', 'cat:uid-a', 'streak:uid-a', 'night:uid-a'
+      'intl-checkin', 'intl', 'checkin:uid-a', 'cat:uid-a', 'streak:uid-a', 'night:uid-a'
     ]), JSON.stringify(calls));
   check('成功与失败分别汇总',
     toasts.length === 1 && toasts[0].kind === 'warn' &&
     /国际版签到：未完成/.test(toasts[0].msg) &&
+    /国际版活跃：未完成/.test(toasts[0].msg) &&
     /国内版签到：完成/.test(toasts[0].msg) &&
     /连登管家与抽奖：未完成/.test(toasts[0].msg),
     JSON.stringify(toasts));
@@ -204,7 +209,7 @@ const runAll = factory(document, toast, doDailyChatPending,
   await runAll({disabled: false, textContent: '一键执行每日任务'}, ['uid-a'],
     {skipIntl: true});
   check('导入后每日任务不跑国际版签到',
-    !calls.includes('intl'), JSON.stringify(calls));
+    !calls.includes('intl') && !calls.includes('intl-checkin'), JSON.stringify(calls));
   check('导入后仍执行全部国内每日步骤',
     JSON.stringify(calls) === JSON.stringify([
       'checkin:uid-a', 'cat:uid-a', 'streak:uid-a', 'night:uid-a'

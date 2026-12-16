@@ -1,6 +1,7 @@
 """Messages protocol conversion and streaming. See wb_proxy for runtime composition."""
 
 import json
+import wb_workers
 import uuid
 import wb_settings
 import wb_webtools
@@ -413,6 +414,13 @@ def messages_to_chat(payload):
         system = (system + "\n" + note) if system else note
     if system:
         messages.append({"role": "system", "content": system})
+    messages.extend(wb_workers.task("messages", _convert_message_items, messages_in))
+    chat["messages"] = messages
+    return chat
+
+
+def _convert_message_items(messages_in):
+    messages = []
     for index, item in enumerate(messages_in):
         if not isinstance(item, dict):
             continue
@@ -439,8 +447,7 @@ def messages_to_chat(payload):
             text = app._anthropic_text(content)
             if text:
                 messages.append({"role": role, "content": text})
-    chat["messages"] = messages
-    return chat
+    return messages
 
 
 def _anthropic_usage(usage):
@@ -713,7 +720,7 @@ def stream_messages_events(raw_iter, model, holder=None, web_meta=None):
         if data == "[DONE]":
             break
         try:
-            chunk = json.loads(data)
+            chunk = wb_workers.decode_event(data)
         except Exception:
             continue
         failure = app._sse_error_fields(chunk)

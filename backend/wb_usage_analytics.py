@@ -222,8 +222,9 @@ def _usage_by_account_uncached():
     """
     buckets = app._usage_by_account_buckets()
     out = sorted(buckets.values(), key=lambda b: -b["total_tokens"])
-    for item in out:
-        item["models"] = sorted(item["models"].items(), key=lambda kv: -kv[1])[:5]
+    import wb_workers
+    for item, models in zip(out, wb_workers.rank_models([row["models"] for row in out])):
+        item["models"] = models
     return out
 
 
@@ -263,6 +264,10 @@ def compute_usage_analytics(ttl=None, realm=None, range=None, since=None, until=
             return entry["data"]
         data = app._compute_usage_analytics_uncached(realm=app.realm_scope(realm), since=lo, until=hi,
                                                 stats=stats)
+        # Cap distinct custom time ranges even when the source never changes.
+        app._analytics_cache.pop(cache_key, None)
+        while len(app._analytics_cache) >= 16:
+            app._analytics_cache.pop(next(iter(app._analytics_cache)))
         app._analytics_cache[cache_key] = {"at": time.time(), "data": data}
     return data
 
@@ -390,24 +395,17 @@ def model_credit_trend(realm, days=None, *, since=None, until=None, rolling=Fals
         else:
             buckets = app._advance_model_credit_buckets(exact, inputs, log_key, since, until)
 
-        by_model, observed = {}, set()
-        for day, entries in sorted(buckets.items()):
-            if (first is not None and day < first) or day > last:
-                continue
-            # A chart has one point per model/day. Combine samples before
-            # dividing so each token has equal weight across selected exits.
-            daily = {}
-            for (sample_realm, model), (tokens, credits, count) in entries.items():
-                if realm != "all" and sample_realm != realm:
-                    continue
-                t, c, n = daily.get(model, (0, 0, 0))
-                daily[model] = t + tokens, c + credits, n + count
-            for model, (tokens, credits, count) in daily.items():
-                observed.add(day)
-                by_model.setdefault(model, []).append({
-                    "date": day, "tokens": tokens, "credits": credits, "samples": count,
-                    "credits_per_100m_tokens": credits / tokens * 100_000_000,
-                })
+        # Copy immutable counters under the lock, never hold it across IPC.
+        days_to_fold = [
+            (day, [(model, t, c, n) for (r, model), (t, c, n) in entries.items()
+                   if realm == "all" or r == realm])
+            for day, entries in sorted(buckets.items())
+            if (first is None or day >= first) and day <= last]
+    import wb_workers
+    by_model, observed = {}, set()
+    for model, point in wb_workers.fold_days(days_to_fold):
+        observed.add(point["date"])
+        by_model.setdefault(model, []).append(point)
     if first is None:
         first = min(observed, default=last)
     start_date = date.fromisoformat(first)

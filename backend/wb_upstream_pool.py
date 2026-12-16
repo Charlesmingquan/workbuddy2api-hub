@@ -97,9 +97,30 @@ _TLS_BRIDGE_LOCK = threading.RLock()
 _TLS_BRIDGE_START_EVENT = threading.Event()
 _TLS_BRIDGE_START_EVENT.set()
 
-# Process-local TLS routing state. The bridge is attempted once per configuration
-# and process lifetime: a failed start (or a bridge that exits later) makes all
-# subsequent auto requests use Python TLS until the gateway is restarted.
+# A dead bundled child gets demand-driven recovery, never re-send a request.
+_recovery = dict(at=0., failed=0, attempts=0, ready=0.)
+
+
+def _schedule_recovery():
+    now = time.monotonic()
+    if _recovery["ready"] and now - _recovery["ready"] >= 120:
+        _recovery["failed"] = 0
+    delay = (5, 15, 30, 60, 300)[min(4, _recovery["failed"])]
+    _recovery.update(at=now + delay, failed=_recovery["failed"] + 1, ready=0.)
+
+
+def _retry_dead_child():
+    global _TLS_AUTO_ATTEMPTED, _TLS_BRIDGE_STATE, _TLS_BRIDGE_DISABLED_REASON
+    with _TLS_BRIDGE_LOCK:
+        if (_TLS_BRIDGE_STATE == "disabled" and _recovery["at"]
+                and time.monotonic() >= _recovery["at"]
+                and os.environ.get("WB_BRIDGE_RECOVERY", "1") != "0"):
+            _recovery.update(at=0., attempts=_recovery["attempts"] + 1)
+            _TLS_BRIDGE_STATE = "not_started"
+            _TLS_BRIDGE_DISABLED_REASON = ""
+            _TLS_AUTO_ATTEMPTED = False
+
+
 _TLS_STATE_CONFIG_KEY = None
 _TLS_AUTO_ATTEMPTED = False
 _TLS_BRIDGE_DISABLED_REASON = ""
@@ -185,6 +206,7 @@ def _tls_state_config_key():
 
 
 def _reset_tls_state_locked():
+    _recovery.update(at=0., failed=0, attempts=0, ready=0.)
     global _TLS_AUTO_ATTEMPTED, _TLS_BRIDGE_CACHE, _TLS_BRIDGE_DISABLED_REASON
     global _TLS_BRIDGE_GENERATION, _TLS_BRIDGE_PROCESS, _TLS_BRIDGE_SECRET
     global _TLS_BRIDGE_STATE, _TLS_LAST_FALLBACK_AT, _TLS_LAST_FALLBACK_REASON
@@ -232,23 +254,29 @@ def _remember_route(route, reason, fallback=False):
             _TLS_LAST_FALLBACK_AT = _tls_now()
 
 
-def _mark_bridge_unavailable(reason):
+def _mark_bridge_unavailable(reason, *, generation=None):
     """Invalidate this bridge generation and close all of its idle sockets."""
     global _TLS_AUTO_ATTEMPTED, _TLS_BRIDGE_CACHE, _TLS_BRIDGE_DISABLED_REASON
     global _TLS_BRIDGE_GENERATION, _TLS_BRIDGE_PROCESS, _TLS_BRIDGE_SECRET
     global _TLS_BRIDGE_STATE, _TLS_LAST_FALLBACK_AT, _TLS_LAST_FALLBACK_REASON
     with _TLS_BRIDGE_LOCK:
+        # A delayed CONNECT failure must not tear down its replacement.
+        if generation is not None and generation != _TLS_BRIDGE_GENERATION:
+            return None
         if (_TLS_BRIDGE_STATE == "disabled"
                 and _TLS_BRIDGE_DISABLED_REASON == reason):
             _TLS_BRIDGE_START_EVENT.set()
             return _TLS_BRIDGE_GENERATION
         old_generation = _TLS_BRIDGE_GENERATION
-        if _TLS_BRIDGE_PROCESS is not None:
+        lost_child = _TLS_BRIDGE_PROCESS is not None
+        if lost_child:
             _stop_tls_bridge_process(_TLS_BRIDGE_PROCESS)
         _TLS_BRIDGE_PROCESS = None
         _TLS_BRIDGE_CACHE = None
         _TLS_BRIDGE_SECRET = ""
         _TLS_AUTO_ATTEMPTED = True
+        if lost_child or reason == "runtime_exited" or _recovery["failed"]:
+            _schedule_recovery()
         _TLS_BRIDGE_DISABLED_REASON = reason
         _TLS_LAST_FALLBACK_REASON = reason
         _TLS_LAST_FALLBACK_AT = _tls_now()
@@ -280,6 +308,7 @@ def _refresh_bridge_process_locked():
     _TLS_BRIDGE_PROCESS = None
     _TLS_BRIDGE_CACHE = None
     _TLS_BRIDGE_SECRET = ""
+    _schedule_recovery()
     _TLS_BRIDGE_DISABLED_REASON = "runtime_exited"
     _TLS_LAST_FALLBACK_REASON = "runtime_exited"
     _TLS_LAST_FALLBACK_AT = _tls_now()
@@ -528,6 +557,7 @@ def _start_bundled_tls_bridge(mode):
             _TLS_BRIDGE_CACHE = address
             _TLS_BRIDGE_GENERATION += 1
             _TLS_BRIDGE_STATE = "ready"
+            _recovery.update(ready=time.monotonic(), at=0.)
             _TLS_BRIDGE_START_EVENT.set()
         _tls_log("TLS: Go/uTLS bridge ready (generation %d)" %
                  _TLS_BRIDGE_GENERATION)
@@ -604,13 +634,10 @@ def _fallback_after_bridge_connect(decision, exc, scheme, host, proxy_info):
             fallback=True)
     reason = ("external_unavailable" if decision.get("external")
               else getattr(exc, "reason", "connect_failed"))
-    _mark_bridge_unavailable(reason)
-    next_route = _resolve_tls_route(scheme, host, proxy_info)
-    if next_route["route"] == "bridge":
-        raise TlsBridgeUnavailable(
-            reason,
-            "TLS bridge failed and a second bridge route was selected")
-    return next_route
+    _mark_bridge_unavailable(reason, generation=decision.get("generation"))
+    # This connection has not sent HTTP bytes. Fall back only this request,
+    # even if another caller has already installed a healthy replacement.
+    return _python_route("auto", reason, fallback=True)
 
 
 def _resolve_tls_route(scheme, host, proxy_info=None):
@@ -659,6 +686,8 @@ def _resolve_tls_route(scheme, host, proxy_info=None):
             _TLS_BRIDGE_STATE = "external"
         return _bridge_route(mode, address, secret, external=True)
 
+    if mode == "auto":
+        _retry_dead_child()
     if mode == "node":
         deadline = time.monotonic() + _TLS_BRIDGE_START_WAIT_TIMEOUT
         while True:
@@ -682,6 +711,7 @@ def _resolve_tls_route(scheme, host, proxy_info=None):
                 event.wait(remaining)
         return _bridge_route(mode, address, _TLS_BRIDGE_SECRET)
 
+    expired = False
     with _TLS_BRIDGE_LOCK:
         if _TLS_BRIDGE_STATE == "disabled":
             return _python_route(
@@ -691,13 +721,12 @@ def _resolve_tls_route(scheme, host, proxy_info=None):
             if _TLS_BRIDGE_PROCESS.poll() is None:
                 return _bridge_route(
                     mode, _TLS_BRIDGE_CACHE, _TLS_BRIDGE_SECRET)
-            _refresh_bridge_process_locked()
-            return _python_route(
-                mode, _TLS_BRIDGE_DISABLED_REASON or "runtime_exited",
-                fallback=True)
-        if _TLS_AUTO_ATTEMPTED:
-            return _python_route(
-                mode, "start_in_progress", fallback=False)
+            expired = _refresh_bridge_process_locked()
+        if not expired and _TLS_AUTO_ATTEMPTED:
+            return _python_route(mode, "start_in_progress", fallback=False)
+    if expired:
+        _drop_stale_bridge_connections()
+        return _python_route(mode, "runtime_exited", fallback=True)
     try:
         address = _start_bundled_tls_bridge(mode)
     except TlsBridgeUnavailable as exc:
@@ -776,6 +805,10 @@ def tls_status():
             "auto_retry_available": (
                 mode == "auto" and not _TLS_AUTO_ATTEMPTED
                 and setting in ("", "auto")),
+            "recovery_attempts": _recovery["attempts"],
+            "retry_in_seconds": (max(0, round(_recovery["at"] - time.monotonic(), 1))
+                                 if _recovery["at"] and mode == "auto"
+                                 and os.environ.get("WB_BRIDGE_RECOVERY", "1") != "0" else None),
             "bridge_generation": _TLS_BRIDGE_GENERATION,
             "keepalive_enabled": enabled(),
         }

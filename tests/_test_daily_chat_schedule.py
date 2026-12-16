@@ -256,6 +256,20 @@ class DailyActivitySwitchRouteTests(unittest.TestCase):
         self.assertNotIn("daily_activity", wb_settings.load(directory))
         self.assertTrue(wb_settings.daily_activity_enabled(directory))
 
+    def test_intl_checkin_switch_defaults_on_and_is_strict_json_boolean(self):
+        directory = tempfile.mkdtemp(prefix="intl-checkin-route-")
+        self.assertTrue(wb_settings.intl_checkin_enabled(directory))
+        request = self._save(directory, {"intl_checkin": True})
+        self.assertEqual(request.status, 200)
+        self.assertIs(request.reply["intl_checkin"], True)
+        self.assertTrue(wb_settings.intl_checkin_enabled(directory))
+        for value in ("true", 1, None):
+            request = self._save(directory, {"intl_checkin": value})
+            self.assertEqual(request.status, 400, value)
+        self.assertTrue(wb_settings.intl_checkin_enabled(directory))
+        self._save(directory, {"intl_checkin": False})
+        self.assertFalse(wb_settings.intl_checkin_enabled(directory))
+
 
 class RandomSlotTests(unittest.TestCase):
     """面板留空时段时：每天随机抽两个、间隔 12 小时、当日不重抽。"""

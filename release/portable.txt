@@ -98,6 +98,7 @@ wb_gateway_cli.py
 wb_gateway_logging.py
 wb_gateway_utils.py
 wb_chat_scheduling.py
+wb_workers.py
 wb_upgrade.py
 wb_upgrade_backup.py
 wb_wizard.py

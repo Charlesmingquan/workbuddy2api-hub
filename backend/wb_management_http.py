@@ -25,6 +25,22 @@ import wb_time
 import wb_upstream_pool
 
 
+_health_lock = threading.Lock()
+_health_last = None
+
+
+def _ready_snapshot():
+    global _health_last
+    with _health_lock:
+        pool, realm = app.POOL, app.CURRENT_REALM
+        if (_health_last and _health_last[0] is pool and _health_last[1] == realm
+                and time.monotonic() < _health_last[2]):
+            return _health_last[3]
+        data = app.pool_readiness()
+        _health_last = (pool, realm, time.monotonic() + 0.75, data)
+        return data
+
+
 def initialize(runtime):
     global app
     app = runtime
@@ -328,7 +344,7 @@ class ManagementRoutes:
         # accounts / accounts_ready keep their old meaning (whole pool, any
         # model); the per-realm and per-model counts say which combinations
         # are actually servable (issue #667).
-        info.update(app.pool_readiness())
+        info.update(_ready_snapshot())
         info["api_key_required"] = app.auth_required()
         info["settings_parse_error"] = wb_settings.settings_load_error(app.ACCOUNTS_DIR)
         try:
@@ -814,6 +830,18 @@ class ManagementRoutes:
                 managed = getattr(control, "managed_panel", False) is True
                 pending = managed and not control.reload_settings()
                 return self._json(200, {"ok": True, "policy_pending": pending, **options})
+            if "python_workers" in payload:
+                if len(payload) != 1:
+                    return self._error(400, "save python_workers separately", "invalid_request_error")
+                try:
+                    wb_settings.set_python_workers(app.ACCOUNTS_DIR, payload["python_workers"])
+                except wb_settings.SettingsCorrupt:
+                    raise
+                except ValueError as exc:
+                    return self._error(400, str(exc), "invalid_request_error")
+                except OSError:
+                    return self._error(500, "cannot save workers", "settings_io")
+                return self._json(200, {"ok": True, "python_workers": payload["python_workers"]})
             if "chat_concurrency" in payload:
                 return wb_chat_scheduling.save(app, self, payload)
             if "usage_db_upgrade" in payload:
@@ -1134,7 +1162,10 @@ class ManagementRoutes:
         return wb_management_accounts.realm(app, self, payload)
 
     def _route_accounts_checkin(self, payload):
-        result = wb_management_accounts.accounts_checkin(app, payload)
+        try:
+            result = wb_management_accounts.accounts_checkin(app, payload)
+        except wb_management_accounts.AccountRequestError as exc:
+            return self._error(*exc.args)
         return self._json_panel(200, result)
 
     def _route_accounts_daily_chat(self, payload):

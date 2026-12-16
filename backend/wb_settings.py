@@ -219,6 +219,16 @@ def validate_chat_concurrency(data):
     return dict(mode=mode, limit=limit, wait_seconds=wait)
 
 
+def set_python_workers(accounts_dir, value):
+    import wb_workers
+    if not wb_workers.valid_config(value):
+        raise ValueError("invalid python_workers preset or process/thread count")
+    with _lock:
+        data = load(accounts_dir)
+        data["python_workers"] = value
+        save(accounts_dir, data)
+
+
 def set_chat_concurrency(accounts_dir, value):
     if not isinstance(value, dict):
         raise ValueError("chat_concurrency must be an object")
@@ -3602,6 +3612,24 @@ def set_daily_activity_enabled(accounts_dir, enabled):
     with _lock:
         data = load(accounts_dir)
         data["daily_activity"] = enabled
+        save(accounts_dir, data)
+    return enabled
+
+
+def intl_checkin_enabled(accounts_dir):
+    """Default on for new and upgraded installs. Never act on unreadable settings."""
+    settings = load(accounts_dir)
+    if "intl_checkin" in settings:
+        return settings["intl_checkin"] is True
+    return not settings_load_error(accounts_dir)
+
+
+def set_intl_checkin_enabled(accounts_dir, enabled):
+    """Persist the international daily check-in switch. Returns the boolean."""
+    enabled = bool(enabled)
+    with _lock:
+        data = load(accounts_dir)
+        data["intl_checkin"] = enabled
         save(accounts_dir, data)
     return enabled
 

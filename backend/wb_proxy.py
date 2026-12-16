@@ -862,6 +862,8 @@ def _serve_forever_python(args):
     # PID 1 must explicitly handle docker stop while the Python listener owns
     # the public socket. Restore the previous handler before switching to Go.
     import signal
+    import wb_workers
+    wb_workers.configure(wb_settings.load(ACCOUNTS_DIR).get("python_workers", "auto"))
     old_term = None
     if os.name == "posix" and threading.current_thread() is threading.main_thread():
         old_term = signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -877,6 +879,7 @@ def _serve_forever_python(args):
             _GATEWAY_MANAGER.await_exit()
         log("bye")
     finally:
+        wb_workers.stop()
         if old_term is not None:
             signal.signal(signal.SIGTERM, old_term)
         if _GATEWAY_MANAGER is None:

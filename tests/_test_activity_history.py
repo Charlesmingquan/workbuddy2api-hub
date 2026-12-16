@@ -363,11 +363,11 @@ class RecordingTests(IsolatedCase):
 
     def test_guard_rejections_are_not_attempts(self):
         cn = self.account("cn", "cn-2")
-        intl = self.account("intl", "intl-4")
+        api_key = self.account("cn", "api-1", accessToken="ck_dummy")
         self.assertFalse(cn.daily_chat().get("ok"))
         self.assertFalse(cn.daily_chat_web().get("ok"))
-        self.assertFalse(intl.checkin().get("ok"))
-        self.assertEqual(self.rows(), [], "区域不符是调用方的问题，不是一次签到尝试")
+        self.assertFalse(api_key.checkin().get("ok"))
+        self.assertEqual(self.rows(), [], "不适用签到的账号不是一次签到尝试")
 
 
 class SchedulerRecordingTests(IsolatedCase):

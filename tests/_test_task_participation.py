@@ -222,6 +222,39 @@ class CheckinRouteTests(unittest.TestCase):
                 handler._route_accounts_checkin({"uid": "uid-off"})
             self.assertEqual(called, ["uid-off"])
 
+    def test_realm_filter_selects_the_requested_region(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for uid, realm in (("uid-cn", "cn"), ("uid-intl", "intl")):
+                with open(os.path.join(directory, uid + ".json"), "w",
+                          encoding="utf-8") as fh:
+                    json.dump({"uid": uid, "accessToken": jwt(uid), "realm": realm,
+                               "enabled": True, "tasksEnabled": True}, fh)
+            pool = wb_accounts.AccountPool(directory)
+            pool.load()
+            called = []
+
+            def fake_checkin(account, trigger="unknown"):
+                called.append(account.uid)
+                return {"ok": True, "code": 0, "msg": "ok"}
+
+            handler = self.Handler()
+            with mock.patch.object(wb_proxy, "POOL", pool), \
+                    mock.patch.object(wb_accounts.Account, "checkin", fake_checkin):
+                for payload in ({"realm": "bad"}, {"realm": None},
+                                {"uid": "uid-cn", "realm": "intl"}):
+                    with mock.patch.object(handler, "_error", create=True) as error:
+                        handler._route_accounts_checkin(payload)
+                        self.assertEqual(error.call_args[0][0], 400)
+                        self.assertEqual(called, [])
+                handler._route_accounts_checkin({})
+                self.assertEqual(called, ["uid-cn"])
+                called.clear()
+                handler._route_accounts_checkin({"realm": "intl"})
+                self.assertEqual(called, ["uid-intl"])
+                called.clear()
+                handler._route_accounts_checkin({"realm": "cn"})
+                self.assertEqual(called, ["uid-cn"])
+
 
 class TaskPoolScopeTests(unittest.TestCase):
     """Media-pool labels must not remove an account from welfare tasks."""
@@ -323,4 +356,3 @@ class SchedulerPoolScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

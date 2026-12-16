@@ -103,6 +103,8 @@ def live(app, runtime=None):
             info["chat_limit"] = runtime["deep_chat_limit"]
     ready = _ready(app)
     cap = wb_settings.account_max_concurrent(app.ACCOUNTS_DIR)
+    import wb_workers
+    info["python_pool"] = wb_workers.snapshot(active)
     info.update(active_chats=active, queued_chats=queued, ready_accounts=ready,
                 account_capacity=ready * cap if cap else None)
     return info

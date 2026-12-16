@@ -115,6 +115,8 @@ class GatewayDispatch:
             return self._get_panel_status()
         if path == "/console/state":
             return self._get_console_state()
+        if path == "/health/live":
+            return self._json(200, {"ok": True})
         if path == "/health":
             return self._get_health()
         if path == "/realm":

@@ -108,6 +108,8 @@ class SchedulerStaggerTests(unittest.TestCase):
                     self.last_error = ""
                 def task_active(self):
                     return True
+                def can_checkin(self):
+                    return False
                 def can_daily_chat(self):
                     return False
                 def refresh(self):

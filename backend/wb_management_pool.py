@@ -231,21 +231,20 @@ def _credits_sweep_end():
 
 
 def _credits_sweep(targets, paced=True):
-    """串行刷一批账号的积分，账号之间按拟人间隔停一下。
+    """按设置的间隔启动积分查询，多进程模式下允许不同账号重叠等待。
 
     targets 里的 None（uid 查不到）跳过；单个账号取数**抛异常**也只记下来，
     不中断整轮（池里一个坏凭证不该让其余账号全部刷不到）。
     paced=False（单账号）时一步不停，保持改造前的即时反应。
     """
     lo, hi = app._credits_sweep_gap_seconds() if paced else (0.0, 0.0)
-    results = []
-    first = True
-    for account in targets:
-        if account is None:
-            continue
-        if not first and hi > 0:
+    import wb_workers
+
+    def pause():
+        if hi > 0:
             time.sleep(lo if hi <= lo else random.uniform(lo, hi))
-        first = False
+
+    def fetch(account):
         try:
             res = account.fetch_credits()
         except Exception as exc:
@@ -253,9 +252,11 @@ def _credits_sweep(targets, paced=True):
             # 全部刷不到（WBAPI 的同位逻辑也是记完就 continue）。
             app.log("credits sweep: %s failed: %s" % (account.uid[:8], exc))
             res = {"ok": False, "error": str(exc)}
-        results.append({"uid": account.uid, "ok": res.get("ok", False),
-                        "credits": account.credits, "error": res.get("error", "")})
-    return results
+        return {"uid": account.uid, "ok": res.get("ok", False),
+                "credits": account.credits, "error": res.get("error", "")}
+
+    return wb_workers.paced_map(fetch, [a for a in targets if a is not None], pause)
+
 
 
 def realm_state_file():
@@ -770,7 +771,7 @@ def credits_remain_of(account):
 
 
 def checkin_today_of(account):
-    """今天有没有完成 Buddy 加油站签到（那 100 积分）。
+    """今天有没有完成每日签到（国内版 Buddy 加油站 100 积分 / 国际版 25~200 积分）。
 
     两个来源，按**时间先后**取结论，不能只认其中一个：
 

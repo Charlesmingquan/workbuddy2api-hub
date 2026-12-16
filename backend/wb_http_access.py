@@ -38,7 +38,7 @@ def initialize(runtime):
     app._IP_BLACKLIST_CACHE_LOCK = threading.Lock()
     app._IP_BLACKLIST_CACHE = {"key": None, "nets": ()}
     app._IP_BLACKLIST_EXEMPT_EXACT = frozenset((
-        "/", "/dashboard", "/ui", "/health", "/healthz",
+        "/", "/dashboard", "/ui", "/health", "/health/live", "/healthz",
         "/console/state", "/settings", "/settings/save",
     ))
     app._models_cache = {"intl": {"at": 0.0, "data": None}, "cn": {"at": 0.0, "data": None}}

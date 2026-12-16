@@ -552,6 +552,10 @@ class Ledger:
         self.accounts_dir = os.path.abspath(accounts) if accounts else None
         self.media_dir = None
         self.anchor = None
+        self._append_gate = threading.Condition()
+        self._writers = []
+        self._flushing = False
+        self.write_batches = self.write_rows = 0
         self._hybrid_lock = threading.Lock()
         self._admission_fault = None
         self._hybrid_writer = None
@@ -604,8 +608,63 @@ class Ledger:
 
     def append(self, raw):
         row = json.loads(raw)
-        with self.connect(True) as cx:
-            self._append(cx, row, raw)
+        # Cooperative group commit. No background queue survives a return.
+        # The first caller writes immediately. Contending calls share the next
+        # transaction, with backpressure instead of dropping usage on overload.
+        ticket = [row, raw, False, None]
+        gate = self._append_gate
+        with gate:
+            gate.wait_for(lambda: len(self._writers) < 128)
+            self._writers.append(ticket)
+            try:
+                gate.wait_for(lambda: ticket[2] or
+                              (not self._flushing and self._writers[0] is ticket))
+            except BaseException:
+                # An abandoned head cannot lead the next batch. Remove by
+                # identity: identical usage rows are independent submissions.
+                # A ticket already taken by a writer belongs to its transaction.
+                for index, pending in enumerate(self._writers):
+                    if pending is ticket:
+                        del self._writers[index]
+                        gate.notify_all()
+                        break
+                raise
+            if not ticket[2]:
+                self._flushing = True
+                batch = self._writers[:32]
+                del self._writers[:len(batch)]
+            else:
+                batch = None
+        if batch:
+            failure = None
+            try:
+                with self.connect(True) as cx:
+                    for item in batch:
+                        if len(batch) == 1:
+                            self._append(cx, item[0], item[1])
+                            continue
+                        cx.execute("SAVEPOINT usage_row")
+                        try:
+                            self._append(cx, item[0], item[1])
+                        except Exception as exc:
+                            cx.execute("ROLLBACK TO usage_row")
+                            item[3] = exc
+                        cx.execute("RELEASE usage_row")
+            except BaseException as exc:
+                # A commit error must reach every waiter. Never blindly replay.
+                failure = exc
+            finally:
+                with gate:
+                    for item in batch:
+                        item[2] = True
+                        if failure is not None:
+                            item[3] = failure
+                    self.write_batches += 1
+                    self.write_rows += sum(item[3] is None for item in batch)
+                    self._flushing = False
+                    gate.notify_all()
+        if ticket[3] is not None:
+            raise ticket[3]
         return len(raw)
 
     def _file_identity(self):

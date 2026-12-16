@@ -924,7 +924,16 @@ func deepRow(id string, l *dispatch.Lease, model, requested, kind, outcome strin
 		}
 	}
 	if len(usage) > 0 {
-		row["cached_tokens"] = chatCachedTokens(usage)
+		cached := chatCachedTokens(usage)
+		row["cached_tokens"] = cached
+		if prompt := chatNumber(usage["prompt_tokens"]); prompt > 0 {
+			row["cache_hit_pct"] = math.Round(cached*100.0/prompt*10) / 10
+		}
+		if genMs, ok := row["gen_ms"].(int64); ok && genMs > 0 {
+			if comp := chatNumber(usage["completion_tokens"]); comp > 0 {
+				row["tokens_per_sec"] = math.Round(comp/(float64(genMs)/1000.0)*100) / 100
+			}
+		}
 	}
 	return row
 }

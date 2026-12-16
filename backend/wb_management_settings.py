@@ -79,6 +79,7 @@ def panel_options(app):
         "codearts": wb_codearts.masked_config(app.ACCOUNTS_DIR),
         "raccoon": wb_raccoon.masked_config(app.ACCOUNTS_DIR),
         "daily_activity": wb_settings.daily_activity_enabled(app.ACCOUNTS_DIR),
+        "intl_checkin": wb_settings.intl_checkin_enabled(app.ACCOUNTS_DIR),
         "daily_chat_web": wb_settings.daily_chat_web(app.ACCOUNTS_DIR),
         "daily_chat_web_timeout":
             wb_settings.daily_chat_web_timeout(app.ACCOUNTS_DIR,
@@ -142,6 +143,7 @@ def panel_options(app):
         "realm_fallback_key_realm": (
             "preference" if wb_settings.realm_fallback_key_is_preference(app.ACCOUNTS_DIR)
             else "pin"),
+        "python_workers": wb_settings.load(app.ACCOUNTS_DIR).get("python_workers", "auto"),
         "chat_concurrency": wb_chat_scheduling.options(app),
         "account_max_concurrent":
             wb_settings.account_max_concurrent(app.ACCOUNTS_DIR),
@@ -663,6 +665,13 @@ def _identity_and_daily_tasks(app, handler, payload, reply):
                                "invalid_request_error")
         wb_settings.set_daily_activity_enabled(app.ACCOUNTS_DIR, raw)
         reply["daily_activity"] = raw
+    if "intl_checkin" in payload:
+        raw = payload.get("intl_checkin")
+        if not isinstance(raw, bool):
+            return handler._error(400, "intl_checkin must be true or false",
+                               "invalid_request_error")
+        wb_settings.set_intl_checkin_enabled(app.ACCOUNTS_DIR, raw)
+        reply["intl_checkin"] = raw
     if "daily_chat_web" in payload:
         raw = payload.get("daily_chat_web")
         if not isinstance(raw, bool):

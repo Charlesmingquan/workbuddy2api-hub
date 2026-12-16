@@ -240,6 +240,38 @@ class TaskGatingTests(unittest.TestCase):
             self.assertEqual((seen["travel"], seen["bonus"], seen["cat"]), (1, 1, 1))
 
 
+    def test_intl_checkin_defaults_on_and_uses_fixed_checkin_hours(self):
+        with tempfile.TemporaryDirectory(prefix="sched-intl-checkin-") as directory:
+            wb_settings.set_schedule_hours(directory, {
+                "checkin": [10, 20], "travel": [9, 21],
+                "keepalive": [12], "cat": [1],
+            })
+            scheduler = wb_scheduler.Scheduler(StubPool(directory))
+            account = FakeAccount(realm="intl")
+            scheduler.pool.accounts = [account]
+
+            self._run_at(scheduler, account, 10)
+            self.assertEqual(account.checkins, 1)  # Legacy settings omit intl_checkin.
+
+            wb_settings.set_intl_checkin_enabled(directory, False)
+            scheduler = wb_scheduler.Scheduler(StubPool(directory))
+            account = FakeAccount(realm="intl")
+            scheduler.pool.accounts = [account]
+            self._run_at(scheduler, account, 10)
+            self.assertEqual(account.checkins, 0)
+            wb_settings.set_intl_checkin_enabled(directory, True)
+            self._run_at(scheduler, account, 10)
+            self.assertEqual(account.checkins, 1)
+
+        # 国内版签到改为每日随机时段时，国际版仍按固定 checkin 时段执行。
+        with tempfile.TemporaryDirectory(prefix="sched-intl-random-") as directory:
+            wb_settings.set_cn_rewards_random_enabled(directory, True)
+            scheduler = wb_scheduler.Scheduler(StubPool(directory))
+            scheduler._reload_schedule()
+            self.assertEqual(scheduler.checkin_hours, [])
+            self.assertEqual(scheduler.intl_checkin_hours, [9, 21])
+
+
 class LogRoutingTests(unittest.TestCase):
     """Scheduler logs must land in the wb_proxy that is actually running.
 

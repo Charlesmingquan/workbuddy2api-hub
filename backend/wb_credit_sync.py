@@ -344,13 +344,35 @@ class CreditAutoSync:
             return 0
         return updated
 
-    def _process_key(self, key, now):
+    def _refresh_due(self, keys):
+        import wb_workers
+        width = wb_workers.network_width()
+        if width == 1:
+            for key in keys:
+                if self._stop.is_set():
+                    break
+                if key in self._pending:
+                    value = wb_workers.network_call(self._refresh_account, *key)
+                    self._process_key(key, time.monotonic(), value)
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=width) as executor:
+            for start in range(0, len(keys), width):
+                if self._stop.is_set():
+                    break
+                jobs = [(k, executor.submit(wb_workers.network_call, self._refresh_account, *k))
+                        for k in keys[start:start+width] if k in self._pending]
+                for key, job in jobs:
+                    # Only this coordinator may change baselines and backfill SQLite.
+                    self._process_key(key, time.monotonic(), job.result())
+
+    def _process_key(self, key, now, refreshed=None):
         entry = self._pending.pop(key, None)
         if entry is None:
             return
         realm_s, uid_s = key
         self._last_refresh[key] = now
-        ok, metric = self._refresh_account(realm_s, uid_s)
+        ok, metric = (self._refresh_account(realm_s, uid_s) if refreshed is None else refreshed)
         if not ok or metric is None:
             self._baseline.pop(key, None)
             return
@@ -382,10 +404,7 @@ class CreditAutoSync:
             now = time.monotonic()
             try:
                 self._poll_events(now)
-                for key in self._due_keys(now):
-                    if self._stop.is_set():
-                        break
-                    self._process_key(key, time.monotonic())
+                self._refresh_due(self._due_keys(now))
             except Exception as exc:
                 try:
                     self._app.log(f"credit_auto_sync loop error: {type(exc).__name__}", level="WARN", tag="credit")

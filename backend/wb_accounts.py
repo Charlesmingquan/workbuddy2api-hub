@@ -383,7 +383,9 @@ REALM_CONFIGS = {
         "billing_ua": "WorkBuddy/%s" % wb_identity.DESKTOP_VERSION_INTL,
         "info_filename": "workbuddy-desktop-ai.info",
         "cache_dir_name": ".workbuddy-ai",
-        "has_checkin": False,
+        # WorkBuddy AI 自 2026-12-10 起也开放每日签到（Free 25 积分/天），
+        # 与国内版同一入口 /v2/billing/meter/daily-checkin，仅域名不同。
+        "has_checkin": True,
     },
     "cn": {
         "name": "国内版 (China)",
@@ -2823,7 +2825,7 @@ class Account(object):
         return bool(self.tasks_enabled) and not self.account_banned
 
     def can_checkin(self):
-        if self.realm != "cn":
+        if self.realm not in ("cn", "intl") or not get_realm_config(self.realm).get("has_checkin"):
             return False
         # 无个人成长体系：企业号上游直接拒，静态 Key 连个人身份都没有。
         if self.uses_enterprise_billing():
@@ -3586,13 +3588,13 @@ class Account(object):
         return result
 
     def checkin(self, trigger="unknown"):
-        """国内版每日签到。
+        """每日签到（国内版 Buddy 加油站 / 国际版每日签到）。
 
         trigger 只用于活动历史的来源标注（scheduler / manual / account_add /
         account_import）；记录写失败不会改变签到结果。
         """
-        if self.realm != "cn":
-            return {"ok": False, "error": "checkin is only available for CN realm accounts"}
+        if self.realm not in ("cn", "intl") or not get_realm_config(self.realm).get("has_checkin"):
+            return {"ok": False, "error": "checkin is not available for this realm"}
         if self.is_api_key:
             return {"ok": False, "error": "API key accounts have no checkin programme"}
         if self.is_enterprise():
@@ -3616,7 +3618,7 @@ class Account(object):
 
     def _checkin_upstream(self):
         """签到的实际请求；返回形状见 checkin。"""
-        cfg = get_realm_config("cn")
+        cfg = get_realm_config(self.realm)
         url = cfg["billing_upstream"] + CHECKIN_PATH
         headers = self.headers(purpose="billing")
         try:

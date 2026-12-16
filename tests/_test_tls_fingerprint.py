@@ -513,6 +513,16 @@ class TLSFingerprintTests(unittest.TestCase):
             self.assertEqual(route["route"], "python")
             self.assertEqual(route["reason"], "runtime_exited")
             self.assertEqual(pool.tls_status()["bridge_state"], "disabled")
+            self.assertGreater(pool.tls_status()["retry_in_seconds"], 0)
+            pool._retry_dead_child()
+            self.assertEqual(pool.tls_status()["bridge_state"], "disabled")
+            pool._recovery["at"] = pool.time.monotonic() - 1
+            pool._retry_dead_child()
+            pool._retry_dead_child()
+            self.assertEqual(pool.tls_status()["recovery_attempts"], 1)
+            self.assertTrue(pool.tls_status()["auto_retry_available"])
+            pool._mark_bridge_unavailable("start_failed")
+            self.assertGreater(pool.tls_status()["retry_in_seconds"], 10)
 
     def test_python_mode_disables_bridge(self):
         with EnvironmentPatch(
@@ -693,6 +703,8 @@ class TLSFingerprintTests(unittest.TestCase):
                 "last_fallback_reason",
                 "last_fallback_at",
                 "auto_retry_available",
+                "retry_in_seconds",
+                "recovery_attempts",
                 "bridge_generation",
                 "keepalive_enabled",
             })

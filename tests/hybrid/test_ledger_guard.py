@@ -80,6 +80,100 @@ class LedgerGuardTests(unittest.TestCase):
         with ledger.Reader(self.db) as reopened:
             self.assertEqual(reopened.read(), raw)
 
+    def test_contention_batches_and_isolates_failure(self):
+        import json
+        import time
+        first, release = threading.Event(), threading.Event()
+        original = self.db._append
+        def write(cx, row, raw):
+            if row["at"] == 1:
+                first.set()
+                release.wait(timeout=5)
+            original(cx, row, raw)
+            if row["at"] == 5:
+                raise ValueError("injected after insert")
+        with patch.object(self.db, "_append", write), ThreadPoolExecutor(16) as executor:
+            def submit(i):
+                return executor.submit(self.db.append, json.dumps({"at":i,"total_tokens":7}).encode()+b"\n")
+            futures = [submit(1)]
+            self.assertTrue(first.wait(3))
+            futures.extend(submit(i) for i in range(2,17))
+            until = time.monotonic()+3
+            while len(self.db._writers) < 15 and time.monotonic() < until:
+                time.sleep(.01)
+            release.set()
+            for i, future in enumerate(futures, 1):
+                if i==5:
+                    with self.assertRaises(ValueError):
+                        future.result(5)
+                else:
+                    self.assertGreater(future.result(5), 0)
+        self.assertLess(self.db.write_batches, 16)
+        self.assertEqual(self.db.write_rows, 15)
+        with self.db.connect() as cx:
+            rows = sorted(json.loads(r[0])["at"] for r in cx.execute("SELECT raw FROM events"))
+            self.assertEqual(rows, [i for i in range(1,17) if i != 5])
+            self.assertEqual(cx.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+    def test_group_commit_failure_wakes_all_waiters_and_next_write_succeeds(self):
+        from contextlib import contextmanager
+        import time
+        entered, release = threading.Event(), threading.Event()
+        connect = self.db.connect
+        calls = []
+        @contextmanager
+        def failing_connect(write):
+            with connect(write) as cx:
+                calls.append(write)
+                if len(calls) == 1:
+                    entered.set()
+                    release.wait(5)
+                yield cx
+                if len(calls) == 2:
+                    raise sqlite3.OperationalError("simulated disk error at commit")
+
+        line = b'{"at":1,"total_tokens":7}\n'
+        with patch.object(self.db, "connect", failing_connect), ThreadPoolExecutor(12) as ex:
+            leader = ex.submit(self.db.append, line)
+            self.assertTrue(entered.wait(3))
+            others = [ex.submit(self.db.append, line) for _ in range(11)]
+            try:
+                until = time.monotonic()+3
+                while len(self.db._writers) < 11 and time.monotonic()<until:
+                    time.sleep(.01)
+                self.assertEqual(len(self.db._writers), 11)
+            finally:
+                release.set()
+            self.assertEqual(leader.result(5), len(line))
+            for pending in others:
+                with self.assertRaisesRegex(sqlite3.OperationalError,"simulated disk"):
+                    pending.result(5)
+        self.assertEqual(self.db.append(line), len(line))
+        self.assertEqual(self.db.write_rows, 2)
+        with connect() as cx:
+            self.assertEqual(cx.execute("SELECT COUNT(*) FROM events").fetchone()[0], 2)
+
+    def test_interrupted_waiter_cannot_strand_the_next_writer(self):
+        line = b'{"at":1,"total_tokens":7}\n'
+        db = self.db
+        gate = db._append_gate
+        original = gate.wait_for
+
+        def interrupted(predicate):
+            if db._writers:
+                raise InterruptedError("interrupted while waiting")
+            return original(predicate)
+
+        db._flushing = True
+        try:
+            with patch.object(gate, "wait_for", interrupted), self.assertRaises(InterruptedError):
+                db.append(line)
+            self.assertEqual(db._writers, [])
+        finally:
+            db._flushing = False
+        self.assertEqual(db.append(line), len(line))
+        self.assertEqual(db.write_rows, 1)
+
     def test_failed_open_and_wrong_thread_close_release_slots(self):
         with patch.object(sqlite3, "connect", side_effect=sqlite3.OperationalError("failed")):
             with self.assertRaisesRegex(sqlite3.OperationalError, "failed"):

@@ -485,6 +485,45 @@ func TestDeepRowRecordsReasoningEffort(t *testing.T) {
 	}
 }
 
+func TestDeepRowDerivedRates(t *testing.T) {
+	lease := &dispatch.Lease{
+		Key:     dispatch.Key{ID: "key"},
+		Account: dispatch.Account{UID: "account", Realm: "cn"},
+	}
+	start := time.Now().Add(-3 * time.Second)
+	row := deepRow("req", lease, "model", "model", "chat", "completed", 200,
+		map[string]any{
+			"prompt_tokens":     float64(4719),
+			"completion_tokens": float64(200),
+			"prompt_tokens_details": map[string]any{
+				"cached_tokens": float64(4480),
+			},
+			"completion_tokens_details": map[string]any{
+				"cached_tokens": float64(0),
+			},
+		}, start, time.Second, true, false, "")
+	if row["cache_hit_pct"] != 94.9 {
+		t.Fatalf("cache_hit_pct=%v, want 94.9", row["cache_hit_pct"])
+	}
+	tps, ok := row["tokens_per_sec"].(float64)
+	if !ok || tps <= 0 {
+		t.Fatalf("tokens_per_sec=%v, want > 0", row["tokens_per_sec"])
+	}
+	// Non-streaming (first == 0): no gen_ms, so tokens_per_sec omitted, cache_hit_pct still recorded.
+	nonStream := deepRow("req2", lease, "model", "model", "chat", "completed", 200,
+		map[string]any{
+			"prompt_tokens":     float64(1000),
+			"completion_tokens": float64(50),
+			"cached_tokens":     float64(500),
+		}, start, 0, false, false, "")
+	if nonStream["cache_hit_pct"] != 50.0 {
+		t.Fatalf("non-stream cache_hit_pct=%v, want 50.0", nonStream["cache_hit_pct"])
+	}
+	if _, ok := nonStream["tokens_per_sec"]; ok {
+		t.Fatalf("non-stream should not record tokens_per_sec: %v", nonStream["tokens_per_sec"])
+	}
+}
+
 func TestCatalogAliasWithoutCache(t *testing.T) {
 	entry := catalogModelEntries([]string{"alias"}, map[string]string{"alias": "deepseek-v4.1-flash"}, nil)[0]
 	if entry["id"] != "alias" || entry["reasoning_default_effort"] != "high" || entry["max_output_tokens"] != 128000 {

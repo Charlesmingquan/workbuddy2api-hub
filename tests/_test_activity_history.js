@@ -173,9 +173,9 @@ const check = (label, cond, extra) => {
   window.VIEW_REALM = 'intl';
   api.renderAccounts();
   out = accountsOut();
-  check('an INTL account that completed today is labelled 今日活跃, not 今日签到',
+  check('an INTL account that completed daily activity keeps 今日活跃 and 今日签到 separate',
         (chipOf(out, '乙 · 国际') || '').includes('今日活跃 · 已完成')
-        && !(chipOf(out, '乙 · 国际') || '').includes('今日签到'),
+        && (chipOf(out, '乙 · 国际') || '').includes('今日签到 · 无记录'),
         JSON.stringify(chipOf(out, '乙 · 国际')));
 
   console.log();

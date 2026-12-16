@@ -30,7 +30,7 @@ class DailyChatTests(unittest.TestCase):
         })
         # Fresh account can chat
         self.assertTrue(acc.can_daily_chat())
-        self.assertFalse(acc.can_checkin()) # cn only
+        self.assertTrue(acc.can_checkin())
 
         # Already chatted today
         acc.last_daily_chat = time.strftime("%Y-%m-%d 10:00:00")
@@ -577,6 +577,33 @@ class CnCheckinTests(unittest.TestCase):
             self.assertTrue(acc.last_checkin)
         finally:
             wb_accounts.http_json = real_http_json
+
+
+class IntlCheckinTests(unittest.TestCase):
+    def test_intl_checkin_uses_intl_billing_upstream(self):
+        acc = wb_accounts.Account({"uid": "u-test-intl", "realm": "intl", "accessToken": "token"})
+        calls = []
+
+        def fake_http_json(url, data, method, headers, timeout, proxy=""):
+            calls.append((url, data, method))
+            return {"code": 0, "msg": "OK", "data": {"credit": 25, "streak_days": 1}}
+
+        with mock.patch.object(wb_accounts, "http_json", side_effect=fake_http_json):
+            res = acc._checkin_upstream()
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(res.get("state"), "checked")
+        self.assertEqual(calls[0][0], "https://www.workbuddy.ai/v2/billing/meter/daily-checkin")
+        self.assertEqual(calls[0][1], b"{}")
+        self.assertEqual(calls[0][2], "POST")
+        self.assertTrue(acc.last_checkin)
+
+    def test_intl_checkin_switch_defaults_on_and_round_trips(self):
+        with tempfile.TemporaryDirectory(prefix="intl-checkin-") as directory:
+            self.assertTrue(wb_settings.intl_checkin_enabled(directory))
+            wb_settings.set_intl_checkin_enabled(directory, True)
+            self.assertTrue(wb_settings.intl_checkin_enabled(directory))
+            wb_settings.set_intl_checkin_enabled(directory, False)
+            self.assertFalse(wb_settings.intl_checkin_enabled(directory))
 
 
 

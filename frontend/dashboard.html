@@ -2537,6 +2537,35 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   var ATTRS = ['title', 'placeholder', 'aria-label', 'data-label', 'alt'];
   var SKIP = {SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1};
   var DICT = {
+    "Python 运行模式": "Python runtime",
+    "智能自动（推荐）": "Automatic (recommended)",
+    "节能模式": "Power saver",
+    "高性能模式": "High performance",
+    "保存运行模式": "Save mode",
+    "当前运行模式": "Running mode",
+    "计算子进程": "Compute workers",
+    "网络并发上限": "Network limit",
+    "积分查询中": "Balance queries",
+    "账号刷新中": "Account refreshes",
+    "按需并行查询。持续计算拥堵时增加子进程，空闲三分钟后全部释放。": "Queries run in parallel on demand. Workers scale up under sustained contention and stop after three idle minutes.",
+    "不启动计算子进程，积分和账号逐个刷新。": "No compute workers. Refresh accounts and balances one at a time.",
+    "根据可用资源预启动最多四个计算子进程，适合持续高负载。": "Start up to four workers based on available resources for sustained load.",
+    "分别设置额外的计算进程数和网络并发上限。": "Set compute workers and network concurrency separately.",
+    "仅 Python 经典内核生效，保存后请重启网关。积分查询和账号刷新共享网络并发上限。": "Restart Python Classic after saving. Balance and account refreshes share the network limit.",
+
+    "采样时长":"Sample window", "总内存峰值":"Peak total RSS", "主进程变化":"Parent RSS change",
+    "回收次数":"Recycles",
+    "Python 计算进程": "Python compute workers",
+    "已保存，重启 Python 网关后生效": "Saved. Restart the Python gateway to apply.",
+    "进程设置保存失败": "Could not save worker settings",
+    "主进程": "Parent",
+    "计算进程": "Worker",
+    "执行中": "Active",
+    "完成任务": "Tasks done",
+    "故障": "Faults",
+    "主进程显示对话并发，子进程显示计算任务。CPU 按单核计算。": "Parent shows active chats, workers show compute tasks. CPU is per core.",
+    "未运行 Python 经典内核": "Python Classic is inactive",
+
     "并发与调度设置": "Concurrency and scheduling settings",
     "等待实时数据": "Waiting for live data",
     "并发中 / 全局上限": "Active / global limit",
@@ -3361,6 +3390,12 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '每日任务': 'Daily tasks',
     '一次性 / 活动福利': 'One-time / event rewards',
     '国际版每日签到': 'Daily check-in (Global)',
+    '国际版每日活跃': 'Daily activity (Global)',
+    '一键国际版活跃打卡': 'One-click Global activity check-in',
+    '每日签到领取官方签到积分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200），每天一次。': 'Check in daily for official check-in credits (Free 25 / Pro 50 / Pro+ 100 / Ultra 200), once per day.',
+    '定时自动签到': 'Automatic daily check-in',
+    '默认开启。调度器在签到时段为国际版账号领取每日签到积分。关闭后仍可手动签到。': 'Enabled by default. The scheduler claims daily credits for Global accounts during check-in hours. Manual check-in remains available when disabled.',
+    '今日签到状态': "Today's check-in",
     '国内版每日签到': 'Daily check-in (China)',
     '国内版每日福利': 'Daily rewards (China)',
     '国内版福利随机排程': 'Random schedule for China daily rewards',
@@ -3385,6 +3420,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '国际版每日活跃福利': 'Daily activity rewards (Global)',
     '已获取福利总积分': 'Total reward credits earned',
     '国际版每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。': 'Global daily check-in and China daily rewards; each runs independently or as one sequence.',
+    '国际版每日活跃、每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。': 'Global daily activity, daily check-in and China daily rewards; each runs independently or as one sequence.',
     '批量接取、事件上报并领取成长任务、活动任务与小程序任务奖励；不包含任何每日福利。': 'Batch-accept, report events and claim growth, event and mini-program rewards; daily rewards are not included.',
     '福利': 'rewards',
     '国内版签到': 'China check-in',
@@ -4821,6 +4857,35 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '小浣熊禁用总览': 'Raccoon disabled overview'
   };
   var HANT_PHRASES = {
+    "Python 运行模式": "Python 執行模式",
+    "智能自动（推荐）": "智慧自動（建議）",
+    "节能模式": "節能模式",
+    "高性能模式": "高效能模式",
+    "保存运行模式": "儲存執行模式",
+    "当前运行模式": "目前執行模式",
+    "计算子进程": "計算子進程",
+    "网络并发上限": "網路並發上限",
+    "积分查询中": "積分查詢中",
+    "账号刷新中": "帳號重新整理中",
+    "按需并行查询。持续计算拥堵时增加子进程，空闲三分钟后全部释放。": "按需並行查詢。持續計算擁堵時增加子進程，閒置三分鐘後全部釋放。",
+    "不启动计算子进程，积分和账号逐个刷新。": "不啟動計算子進程，積分和帳號逐個重新整理。",
+    "根据可用资源预启动最多四个计算子进程，适合持续高负载。": "根據可用資源預先啟動最多四個計算子進程，適合持續高負載。",
+    "分别设置额外的计算进程数和网络并发上限。": "分別設定額外的計算進程數和網路並發上限。",
+    "仅 Python 经典内核生效，保存后请重启网关。积分查询和账号刷新共享网络并发上限。": "僅 Python 經典核心生效，儲存後請重新啟動閘道。積分查詢和帳號重新整理共享網路並發上限。",
+
+    "采样时长":"採樣時長", "总内存峰值":"總記憶體峰值", "主进程变化":"主進程變化",
+    "回收次数":"回收次數",
+    "Python 计算进程": "Python 計算進程",
+    "已保存，重启 Python 网关后生效": "已儲存，重新啟動 Python 閘道後生效",
+    "进程设置保存失败": "進程設定儲存失敗",
+    "主进程": "主進程",
+    "计算进程": "計算進程",
+    "执行中": "執行中",
+    "完成任务": "完成任務",
+    "故障": "故障",
+    "主进程显示对话并发，子进程显示计算任务。CPU 按单核计算。": "主進程顯示對話並發，子進程顯示計算任務。CPU 按單核計算。",
+    "未运行 Python 经典内核": "未執行 Python 經典核心",
+
     '账号和用量数据备份未通过校验，已取消安装': '帳號和用量資料備份未通過驗證，已取消安裝',
     '便携包会先备份程序文件，停机后备份账号和用量数据，再安装并重启。请保持页面打开，断线后会自动重连。': '可攜版會先備份程式檔案，停機後備份帳號和用量資料，再安裝並重新啟動。請保持頁面開啟，斷線後會自動重新連線。',
     '重启后请重新登录。仅当新版包含 Go 且符合升级条件时，面板才会显示内核升级向导。': '重新啟動後請重新登入。僅在新版包含 Go 且符合升級條件時，面板才會顯示核心升級精靈。',
@@ -5242,6 +5307,12 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "关闭 · 直接使用免费模型": "關閉 · 直接使用免費模型",
     "一次性 / 活动福利": "一次性 / 活動福利",
     "国际版每日签到": "國際版每日簽到",
+    "国际版每日活跃": "國際版每日活躍",
+    "一键国际版活跃打卡": "一鍵國際版活躍打卡",
+    "每日签到领取官方签到积分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200），每天一次。": "每日簽到領取官方簽到積分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200），每天一次。",
+    "定时自动签到": "定時自動簽到",
+    "默认开启。调度器在签到时段为国际版账号领取每日签到积分。关闭后仍可手动签到。": "預設開啟。排程器在簽到時段為國際版帳號領取每日簽到積分。關閉後仍可手動簽到。",
+    "今日签到状态": "今日簽到狀態",
     "国内版每日福利": "國內版每日福利",
     "国内版福利随机排程": "國內版福利隨機排程",
     "北京时间 08:00–10:00 随机执行，21:00 仅补领旅行奖励。自定义时段优先。": "北京時間 08:00–10:00 隨機執行，21:00 僅補領旅行獎勵。自訂時段優先。",
@@ -5268,6 +5339,8 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
       "Buddy 加油站簽到、貓貓旅行、連登管家與抽獎、夜貓子任務；各項每日額度互不佔用。",
     "国际版每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。":
       "國際版每日簽到與國內版每日福利；按天刷新，可單項執行，也可一鍵跑完。",
+    "国际版每日活跃、每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。":
+      "國際版每日活躍、每日簽到與國內版每日福利；按天刷新，可單項執行，也可一鍵跑完。",
     "批量接取、事件上报并领取成长任务、活动任务与小程序任务奖励；不包含任何每日福利。":
       "批次接取、事件上報並領取成長任務、活動任務與小程式任務獎勵；不包含任何每日福利。",
     "国内任务执行中...": "國內任務執行中...",
@@ -11687,13 +11760,13 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
       <div class="tw-page-desc">每日活跃打卡、Buddy 加油站、成长任务与签到活跃记录。</div>
     </div>
   </div>
-  <!-- 每日任务：国际版签到与国内版每日福利放在同一块，但每个动作仍有独立
+  <!-- 每日任务：国际版每日活跃、每日签到与国内版每日福利放在同一块，但每个动作仍有独立
        入口；一键执行每日任务只是把它们串起来，不改变单项语义。 -->
   <section id="sectionDailyTasks" style="margin-bottom:24px">
     <div class="tw-section-head">
       <div class="tw-section-lead">
         <h2 class="tw-section-title">每日任务</h2>
-        <div class="tw-help-tight">国际版每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。</div>
+        <div class="tw-help-tight">国际版每日活跃、每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。</div>
         <p class="layout-muted daily-target"><span>一键执行范围：国际版未完成账号 · 国内版</span> <strong id="dailyTaskTarget">全部国内账号 (批量)</strong></p>
       </div>
       <div class="tw-actions-tight">
@@ -11705,10 +11778,34 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
       <div class="tw-section-head">
         <div>
           <h3 class="tw-subtitle">国际版每日签到</h3>
+          <div class="tw-help">每日签到领取官方签到积分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200），每天一次。</div>
+        </div>
+        <div class="tw-inline-actions">
+          <button class="primary" id="btnPageIntlCheckin" onclick="doIntlCheckin(this)">一键国际版签到</button>
+        </div>
+      </div>
+      <label class="tw-check-row tw-mb-1.5">
+        <input type="checkbox" id="setIntlCheckin" onchange="saveIntlCheckin(this)">
+        <span>定时自动签到</span>
+        <em id="setIntlCheckinState" class="tw-inline-note"></em>
+      </label>
+      <div class="tw-help tw-mb-3">默认开启。调度器在签到时段为国际版账号领取每日签到积分。关闭后仍可手动签到。</div>
+      <div class="cards tw-task-cards">
+        <div class="card accent2" id="cardIntlTodayCheckin">
+          <div class="k">今日签到状态</div>
+          <div class="v" id="intlTodayCheckinState" style="font-size:20px">-</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tw-separator tw-mt-4">
+      <div class="tw-section-head">
+        <div>
+          <h3 class="tw-subtitle">国际版每日活跃</h3>
           <div class="tw-help">每日轻量会话与网页通道打卡，触发官方发放每日活跃 Bonus Pack (+30/+50 积分)</div>
         </div>
         <div class="tw-inline-actions">
-          <button class="primary" id="btnPageDailyChat" onclick="doDailyChat(this)">一键国际版签到</button>
+          <button class="primary" id="btnPageDailyChat" onclick="doDailyChat(this)">一键国际版活跃打卡</button>
           <!-- 只补跑今天还没有活跃打卡记录的国际版账号，名单与下方状态卡片同源。 -->
           <button class="primary" id="btnPageDailyChatPending" onclick="doDailyChatPending(this)">未活跃打卡一键打卡</button>
         </div>
@@ -13986,6 +14083,50 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
             <button id="saveChatSchedule" type="submit" disabled>保存调度设置</button>
           </div>
         </form>
+        <div class="tw-section-head" style="margin-top:22px">
+          <h3 class="tw-section-title"><label for="pythonWorkers">Python 运行模式</label></h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <select id="pythonWorkers" disabled onchange="updateWorkerControls(true)">
+              <option value="auto">智能自动（推荐）</option>
+              <option value="eco">节能模式</option>
+              <option value="performance">高性能模式</option>
+              <option value="manual">自定义</option>
+            </select>
+            <button class="btn" type="button" id="savePythonWorkers" disabled onclick="savePythonWorkersSetting()">保存运行模式</button>
+          </div>
+        </div>
+        <div id="workerCustom" hidden>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:12px 0">
+            <label><span>计算子进程</span> <select id="workerProcesses" onchange="updateWorkerControls(true)">
+              <option value="1">0</option><option>2</option><option>4</option><option>8</option>
+            </select></label>
+            <label><span>网络并发上限</span> <select id="workerThreads" onchange="updateWorkerControls(true)">
+              <option>1</option><option>2</option><option>3</option><option>4</option>
+            </select></label>
+          </div>
+        </div>
+        <div class="tw-help" id="workerHint"></div>
+        <div class="tw-help">仅 Python 经典内核生效，保存后请重启网关。积分查询和账号刷新共享网络并发上限。</div>
+        <div id="workerMonitor" style="overflow-x:auto;margin-top:10px" hidden>
+          <div class="tw-help"><span>当前运行模式</span> · <strong id="workerMode"></strong> · CPU <strong id="workerCores"></strong></div>
+          <div class="schedule-metrics" style="margin:10px 0">
+            <div><span>计算子进程</span><strong id="workerCount"></strong></div>
+            <div><span>积分查询中</span><strong id="workerCredits"></strong></div>
+            <div><span>账号刷新中</span><strong id="workerRefresh"></strong></div>
+            <div><span>网络并发上限</span><strong id="workerNet"></strong></div>
+          </div>
+          <table style="width:100%;white-space:nowrap;font-variant-numeric:tabular-nums">
+            <thead><tr><th>PID</th><th>CPU</th><th>RSS (MiB)</th><th>执行中</th><th>完成任务</th><th>故障</th><th>回收次数</th></tr></thead>
+            <tbody id="workerRows"></tbody>
+          </table>
+          <div class="tw-help" id="workerTrend" hidden>
+            <span>采样时长</span> <b id="workerWindow"></b> min ·
+            <span>总内存峰值</span> <b id="workerPeak"></b> MiB ·
+            <span>主进程变化</span> <b id="workerGrowth"></b> MiB
+          </div>
+          <small>主进程显示对话并发，子进程显示计算任务。CPU 按单核计算。</small>
+        </div>
+        <div class="tw-help" id="workerInactive" hidden>未运行 Python 经典内核</div>
       </section>
 
       <section data-cat="models" data-settings-group="stability">
@@ -14858,7 +14999,7 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
         <select id="actUid" onchange="setActivityFilter('uid', this.value)" title="账号" style="max-width:180px"></select>
         <select id="actTask" onchange="setActivityFilter('task', this.value)" title="任务">
           <option value="">全部任务</option>
-          <option value="checkin">国内签到</option>
+          <option value="checkin">每日签到</option>
           <option value="daily_chat">国际活跃</option>
         </select>
         <select id="actResult" onchange="setActivityFilter('result', this.value)" title="结果">
@@ -18704,6 +18845,35 @@ async function saveCnRewardsRandom(input){
   }
 }
 
+function applyIntlCheckin(enabled){
+  const input = document.getElementById('setIntlCheckin');
+  if(input) input.checked = !!enabled;
+  const state = document.getElementById('setIntlCheckinState');
+  if(state){
+    state.textContent = enabled ? '(已启用)' : '(未启用)';
+    state.style.color = enabled ? 'var(--accent2)' : 'var(--dim)';
+  }
+}
+
+async function saveIntlCheckin(input){
+  const enabled = !!(input && input.checked);
+  if(input) input.disabled = true;
+  try{
+    const result = await postJSON('/settings/save', {intl_checkin: enabled});
+    const saved = result.intl_checkin === true;
+    applyIntlCheckin(saved);
+    if(window.CURRENT_SETTINGS){
+      window.CURRENT_SETTINGS.intl_checkin = saved;
+    }
+    loadSchedulerStatus();
+  }catch(e){
+    applyIntlCheckin(!enabled);
+    toast('保存国际版签到设置失败: ' + e.message, 'bad');
+  }finally{
+    if(input) input.disabled = false;
+  }
+}
+
 async function saveCheckinStagger(btn){
   const minEl = document.getElementById('setCheckinDelayMin');
   const maxEl = document.getElementById('setCheckinDelayMax');
@@ -18932,13 +19102,15 @@ async function runAllDailyTasks(btn, uidOverride, opts){
   const streakBtn = document.getElementById('btnRunStreakBonus');
   const nightBtn = document.getElementById('btnRunNightTask');
   const checkinBtn = document.getElementById('btnPageCheckin');
+  const intlCheckinBtn = document.getElementById('btnPageIntlCheckin');
   const targets = Array.isArray(uidOverride)
     ? uidOverride.filter(Boolean)
     : [uidOverride];
   try {
     if(Array.isArray(uidOverride) && !targets.length) return;
     if(!opts.skipIntl){
-      await step('国际版签到', doDailyChatPending,
+      await step('国际版签到', doIntlCheckin, intlCheckinBtn, null);
+      await step('国际版活跃', doDailyChatPending,
         document.getElementById('btnPageDailyChatPending'), null);
     }
     for(const uid of targets){
@@ -19200,6 +19372,28 @@ async function doCheckin(btn){
     await refreshActiveRealm(); window.updateUI(); loadAccounts(); loadModels();
   }catch(e){ toast("签到失败: " + e.message, "bad"); }
   finally { btn.disabled = false; btn.textContent = ot; }
+}
+
+async function doIntlCheckin(btn){
+  const ot = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = '签到中...'; }
+  try {
+    const r = await postJSON("/accounts/checkin", {realm: 'intl'});
+    const res = r.results || [];
+    let ok = false;
+    if(!res.length) toast("未发现国际版账号", "warn");
+    else {
+      const fresh = res.some(x => x.ok && x.state !== 'already');
+      const anyOk = res.some(x => x.ok);
+      ok = fresh || anyOk;
+      toast("国际版签到: " + res.map(checkinResultText).join("；"),
+            fresh ? "ok" : (anyOk ? "info" : "warn"));
+    }
+    await refreshActiveRealm(); window.updateUI(); loadAccounts(); loadModels();
+    refreshActivityBoardOnTasks();
+    return ok;
+  }catch(e){ toast("国际版签到失败: " + e.message, "bad"); return false; }
+  finally { if(btn){ btn.disabled = false; btn.textContent = ot; } }
 }
 
 async function doDailyChat(btn){
@@ -20063,6 +20257,78 @@ async function getJSON(url, opts){
 // 只有真的会被轮询、且服务端确实发 ETag 的只读接口才用它；其余读取保持默认的
 // no-store，免得"顺手加上"之后把必须每次都新的响应也变成可缓存校验的。
 const POLL_READ = {revalidate: true};
+function updateWorkerControls(edited=false){
+  const mode=document.getElementById('pythonWorkers');
+  if(edited) mode.dataset.edited='1';
+  document.getElementById('workerCustom').hidden=mode.value!=='manual';
+  document.getElementById('workerHint').textContent={
+    auto:'按需并行查询。持续计算拥堵时增加子进程，空闲三分钟后全部释放。',
+    eco:'不启动计算子进程，积分和账号逐个刷新。',
+    performance:'根据可用资源预启动最多四个计算子进程，适合持续高负载。',
+    manual:'分别设置额外的计算进程数和网络并发上限。'
+  }[mode.value];
+}
+function loadWorkerControls(cfg){
+  const select=document.getElementById('pythonWorkers');
+  if(!select || select.dataset.edited) return;
+  const saved=typeof cfg==='number'?{processes:cfg,threads:Math.min(cfg,4)}:cfg;
+  if(['auto','eco','performance'].includes(saved)){
+    select.value=saved;
+  }else if([1,2,4,8].includes(saved?.processes) && [1,2,3,4].includes(saved?.threads)){
+    select.value='manual';
+    document.getElementById('workerProcesses').value=String(saved.processes);
+    document.getElementById('workerThreads').value=String(saved.threads);
+  }else return;
+  select.disabled=document.getElementById('savePythonWorkers').disabled=false;
+  updateWorkerControls();
+}
+async function savePythonWorkersSetting(){
+  const select=document.getElementById('pythonWorkers'), button=document.getElementById('savePythonWorkers');
+  const proc=document.getElementById('workerProcesses'), io=document.getElementById('workerThreads');
+  const python_workers=select.value==='manual'?{processes:Number(proc.value),threads:Number(io.value)}:select.value;
+  proc.disabled=io.disabled=button.disabled=select.disabled=true;
+  try{
+    const res=await postJSON('/settings/save',{python_workers});
+    if(!res.ok) throw Error();
+    delete select.dataset.edited;
+    loadWorkerControls(res.python_workers);
+    toast('已保存，重启 Python 网关后生效','ok');
+  }catch(e){toast('进程设置保存失败','err');}
+  finally{proc.disabled=io.disabled=button.disabled=select.disabled=false;}
+}
+function renderPythonWorkers(pool){
+  const monitor=document.getElementById('workerMonitor');
+  if(!monitor) return;
+  monitor.hidden=!pool?.running;
+  document.getElementById('workerInactive').hidden=!pool || pool.running;
+  if(monitor.hidden) return;
+  const label=document.querySelector('#pythonWorkers option[value="'+pool.mode+'"]');
+  document.getElementById('workerMode').textContent=label?.textContent || '—';
+  document.getElementById('workerCores').textContent=pool.cores;
+  document.getElementById('workerCount').textContent=pool.workers.length+' / '+pool.capacity;
+  document.getElementById('workerCredits').textContent=pool.io.credits;
+  document.getElementById('workerRefresh').textContent=pool.io.refresh;
+  document.getElementById('workerNet').textContent=pool.io.limit;
+  const mem=pool.memory;
+  document.getElementById('workerTrend').hidden=!mem;
+  if(mem){
+    document.getElementById('workerWindow').textContent=mem.minutes;
+    document.getElementById('workerPeak').textContent=(mem.peak/1048576).toFixed(1);
+    document.getElementById('workerGrowth').textContent=(mem.parent_delta>0?'+':'')+(mem.parent_delta/1048576).toFixed(1);
+  }
+  const rows=document.getElementById('workerRows');
+  rows.replaceChildren();
+  [pool.parent,...pool.workers].forEach((item,i)=>{
+    const row=rows.insertRow();
+    const label=document.createElement('span');
+    label.textContent=i?'计算进程':'主进程';
+    row.insertCell().append(label,' · '+(item.pid || '—'));
+    for(const val of [item.cpu==null?'—':item.cpu+'%',item.rss==null?'—':(item.rss/1048576).toFixed(1),
+                      item.active,i?item.completed:'—',i?item.errors:'—',i?item.recycles:pool.recycled]){
+      row.insertCell().textContent=val??'—';
+    }
+  });
+}
 async function postJSON(url, body, opts){
   if(GATEWAY_DOWN) throw new Error('服务已关闭');
   const sentToken = PANEL_TOKEN;
@@ -20197,10 +20463,10 @@ function limitRow(a){
 //
 // 关联键始终是 uid：切区域、刷新账号都只是重画同一份按 uid 建的表，另一个账号的
 // 事件不会画到这一行上。
-let ACTIVITY_TODAY = {byUid: {}, error: '', loaded: false};
+let ACTIVITY_TODAY = {byUid: {}, byUidTask: {}, error: '', loaded: false};
 const ACT_FILTER = {range: '7d', uid: '', task: '', result: ''};
 
-const ACTIVITY_TASKS = {checkin: '国内签到', daily_chat: '国际活跃'};
+const ACTIVITY_TASKS = {checkin: '每日签到', daily_chat: '国际活跃'};
 const ACTIVITY_TRIGGERS = {scheduler: '定时', manual: '手动',
                            account_add: '添加账号', account_import: '导入账号'};
 
@@ -20211,41 +20477,48 @@ function todayStamp(){
 }
 
 // 一个账号今天的活动状态。
-// 国际版只有一项：今日活跃（daily_chat 流水或 lastDailyChat）。
+// 国际版有两项独立活动：
+//   1. 每日签到（checkin 流水或 lastCheckin）
+//   2. 每日活跃（daily_chat 流水或 lastDailyChat）
 // 国内版有两项独立活动：
 //   1. Buddy 加油站（checkin 流水或 lastCheckin）
 //   2. 成长计划签到（连登活跃上报 lastActivityReport）
 function activityStatusOf(a){
   const uid = String((a && a.uid) || '');
   const isCn = (a && a.realm) === 'cn';
+  const events = ACTIVITY_TODAY.byUidTask || {};
+  const checkinEvent = events[uid + '\u0000checkin'];
+  const gasDone = a && a.lastCheckin;
+  let checkin = {kind: 'none', state: '无本地记录', at: '', message: ''};
+  if(checkinEvent){
+    checkin = {kind: checkinEvent.ok ? 'ok' : 'failed',
+               state: checkinEvent.ok ? '已领' : '失败',
+               at: String(checkinEvent.ts || '').replace('T', ' ').slice(0, 19),
+               message: String(checkinEvent.message || '')};
+  } else if(gasDone && String(gasDone).startsWith(todayStamp())){
+    checkin = {kind: 'done', state: '已领', at: '', message: ''};
+  }
+
   if(!isCn){
-    const label = '今日活跃';
+    const activeEvent = events[uid + '\u0000daily_chat'];
     const done = a && a.lastDailyChat;
-    const event = ACTIVITY_TODAY.byUid[uid];
-    if(event){
-      return {kind: event.ok ? 'ok' : 'failed', label: label,
-              state: event.ok ? '成功' : '失败',
-              at: String(event.ts || '').replace('T', ' ').slice(0, 19),
-              message: String(event.message || '')};
+    let active = {kind: 'none', state: '无记录', at: '', message: ''};
+    if(activeEvent){
+      active = {kind: activeEvent.ok ? 'ok' : 'failed',
+                state: activeEvent.ok ? '成功' : '失败',
+                at: String(activeEvent.ts || '').replace('T', ' ').slice(0, 19),
+                message: String(activeEvent.message || '')};
+    } else if(done && String(done).startsWith(todayStamp())){
+      active = {kind: 'done', state: '已完成', at: '', message: ''};
     }
-    if(done && String(done).startsWith(todayStamp())){
-      return {kind: 'done', label: label, state: '已完成', at: '', message: ''};
-    }
-    return {kind: 'none', label: label, state: '无记录', at: '', message: ''};
+    return {isCn: false, checkin: checkin, active: active,
+            kind: active.kind, label: '今日活跃', state: active.state,
+            at: active.at, message: active.message};
   }
 
   // 国内版：加油站
-  const event = ACTIVITY_TODAY.byUid[uid];
-  const gasDone = a && a.lastCheckin;
-  let gas = {kind: 'none', label: '加油站', state: '无本地记录', at: '', message: ''};
-  if(event && event.task === 'checkin'){
-    gas = {kind: event.ok ? 'ok' : 'failed', label: '加油站',
-           state: event.ok ? '已领' : '失败',
-           at: String(event.ts || '').replace('T', ' ').slice(0, 19),
-           message: String(event.message || '')};
-  } else if(gasDone && String(gasDone).startsWith(todayStamp())){
-    gas = {kind: 'done', label: '加油站', state: '已领', at: '', message: ''};
-  }
+  const gas = {kind: checkin.kind, label: '加油站', state: checkin.state,
+               at: checkin.at, message: checkin.message};
 
   // 国内版：成长计划连登打卡
   const streakDone = a && a.lastActivityReport;
@@ -20263,17 +20536,25 @@ function activityStatusChip(a){
   const status = activityStatusOf(a);
   const uidAttr = esc(String((a && a.uid) || '').replace(/[^\w.@-]/g, ''));
   if(!status.isCn){
-    const cls = status.kind === 'ok' ? 'badge ok'
-              : status.kind === 'failed' ? 'badge bad'
-              : status.kind === 'done' ? 'badge ok' : 'badge off';
-    const tip = status.kind === 'none'
-      ? status.label + '：今天还没有记录（没有记录不等于失败）'
-      : (status.label + '：' + status.state
-         + (status.at ? ' · ' + status.at : '')
-         + (status.message ? ' · ' + status.message : ''));
-    return '<span class="' + cls + '" style="cursor:pointer" title="' + esc(tip) + '"'
-      + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-      + esc(status.label + ' · ' + status.state) + '</span>';
+    const badge = (st, label) => {
+      const cls = st.kind === 'ok' ? 'badge ok'
+                : st.kind === 'failed' ? 'badge bad'
+                : st.kind === 'done' ? 'badge ok' : 'badge off';
+      const text = st.kind === 'ok' ? '成功'
+                 : st.kind === 'failed' ? '失败'
+                 : st.kind === 'done' ? '已完成' : '无记录';
+      const tip = st.kind === 'none'
+        ? label + '：今天还没有记录（没有记录不等于失败）'
+        : (label + '：' + st.state
+           + (st.at ? ' · ' + st.at : '')
+           + (st.message ? ' · ' + st.message : ''));
+      return '<span class="' + cls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(tip) + '"'
+        + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
+        + esc(label + ' · ' + text) + '</span>';
+    };
+    return '<div style="display:inline-flex;flex-direction:column;gap:4px;align-items:center">'
+      + badge(status.checkin, '今日签到') + badge(status.active, '今日活跃')
+      + '</div>';
   }
 
   // 国内版双徽章渲染：主徽章保持「今日签到 · 成功/失败/已完成/无记录」，保证历史兼容；副徽章标明「成长计划」连登状态
@@ -20308,13 +20589,16 @@ async function loadActivityToday(){
     const payload = await getJSON('/activity/history?range=today&limit=200');
     const rows = (payload && Array.isArray(payload.rows)) ? payload.rows : [];
     const byUid = {};
+    const byUidTask = {};
     rows.forEach(row => {
       const uid = String((row && row.uid) || '');
       if(uid && !byUid[uid]) byUid[uid] = row;
+      const task = String((row && row.task) || '');
+      if(uid && task && !byUidTask[uid + '\u0000' + task]) byUidTask[uid + '\u0000' + task] = row;
     });
-    ACTIVITY_TODAY = {byUid: byUid, error: '', loaded: true};
+    ACTIVITY_TODAY = {byUid: byUid, byUidTask: byUidTask, error: '', loaded: true};
   }catch(e){
-    ACTIVITY_TODAY = {byUid: {}, error: (e && e.message) || '读取失败', loaded: true};
+    ACTIVITY_TODAY = {byUid: {}, byUidTask: {}, error: (e && e.message) || '读取失败', loaded: true};
   }
 }
 
@@ -20382,7 +20666,8 @@ async function renderDailyChatPanel(pending, intlAccts){
     const rows = list.map(function(a){
       const uid8 = String(a.uid || '').slice(0, 8);
       const nick = a.nickname || '';
-      const row = (ACTIVITY_TODAY && ACTIVITY_TODAY.byUid) ? ACTIVITY_TODAY.byUid[a.uid] : null;
+      const row = (ACTIVITY_TODAY && ACTIVITY_TODAY.byUidTask)
+        ? ACTIVITY_TODAY.byUidTask[a.uid + '\u0000daily_chat'] : null;
       let reason = '未到时段';
       if(row && row.message){
         reason = (row.ok === false ? '失败：' : '') + String(row.message);
@@ -20399,6 +20684,36 @@ async function renderDailyChatPanel(pending, intlAccts){
 // 统一通过 activityStatusOf(a) 判定（以今天真实流水为准，回落到本日本地时间前缀）。
 function updateTaskPageCheckinCards(){
   const allList = window.ACCOUNTS || [];
+  const intlChkStateEl = document.getElementById("intlTodayCheckinState");
+  const intlChkCard = document.getElementById("cardIntlTodayCheckin");
+  if(intlChkStateEl){
+    const setChkTip = tip => {
+      intlChkStateEl.title = tip;
+      if(intlChkCard) intlChkCard.title = tip;
+    };
+    const intlAccts = allList.filter(a => a.realm === 'intl' && taskActive(a));
+    if(!intlAccts.length){
+      intlChkStateEl.textContent = '无国际账号';
+      setChkTip('');
+    } else {
+      const isDone = a => {
+        const s = activityStatusOf(a);
+        return !!(s.checkin && (s.checkin.kind === 'ok' || s.checkin.kind === 'done'));
+      };
+      const pending = intlAccts.filter(a => !isDone(a));
+      const doneCount = intlAccts.length - pending.length;
+      if(doneCount === intlAccts.length){
+        intlChkStateEl.innerHTML = '<span style="color:var(--accent2)">今日已签 (' + doneCount + '/' + intlAccts.length + ')</span>';
+      } else if(doneCount > 0){
+        intlChkStateEl.innerHTML = '<span style="color:var(--accent)">部分已签 (' + doneCount + '/' + intlAccts.length + ')</span>';
+      } else {
+        intlChkStateEl.innerHTML = '<span style="color:var(--warn)">今日未签 (0/' + intlAccts.length + ')</span>';
+      }
+      setChkTip(pending.length
+        ? ('未签到：' + pending.map(a => a.nickname || String(a.uid || '').slice(0, 8)).join('、'))
+        : '国际版账号今天都已签到');
+    }
+  }
   const stateEl = document.getElementById("intlTodayActiveState");
   const intlCard = document.getElementById("cardIntlTodayActive");
   if(stateEl){
@@ -26075,6 +26390,7 @@ async function loadSettings(showToast, opts){
     const data = await getJSON('/settings');
     creditAutoSyncEnabled = data.credit_auto_sync === true;
     if(scheduleRevision === chatSchedule.revision) chatSchedule.load(data.chat_concurrency);
+    loadWorkerControls(data.python_workers);
     const wizardReady = PANEL_READY && window.gatewayWizard?.configure(data.gateway_wizard === true, !!opts?.deferSecondary);
     if(data.gateway_wizard !== true && opts && opts.deferSecondary && data.usage_upgrade_bytes > 0 && PANEL_READY){
       offerUsageUpgrade(data.usage_upgrade_bytes);
@@ -26286,6 +26602,7 @@ async function loadSettings(showToast, opts){
         dailyActivityState.textContent = dailyActivity ? '(已启用)' : '(未启用)';
         dailyActivityState.style.color = dailyActivity ? 'var(--accent2)' : 'var(--dim)';
       }
+      applyIntlCheckin(data.intl_checkin === true);
       const dailyWeb = data.daily_chat_web !== false;
       const dailyWebInput = document.getElementById('setDailyChatWeb');
       if(dailyWebInput) dailyWebInput.checked = dailyWeb;
@@ -38249,6 +38566,7 @@ function groupLogAlerts(entries){
     el('liveStrip').classList.toggle('online',!!data);
     showNumbers('live',data);
     chatSchedule.update(data);
+    renderPythonWorkers(data?.python_pool);
   };
   el('snapshotOpen').onclick = () => {
     // Only allow numeric fields. Never copy the dashboard DOM or account metadata.

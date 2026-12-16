@@ -959,7 +959,8 @@ def responses_to_chat(payload, compaction=False):
     """Translate a Responses API request body into a Chat Completions body."""
     if not compaction:
         compaction = app._has_compaction_trigger(payload)
-    messages = app._responses_input_to_messages(payload)
+    import wb_workers
+    messages = wb_workers.task("responses", app._responses_input_to_messages, payload)
     if compaction and not app._looks_like_compaction_prompt(messages):
         # A compaction turn is a request to summarize, not to continue the task.
         # Ask for the handoff summary directly and withhold the tools, so the

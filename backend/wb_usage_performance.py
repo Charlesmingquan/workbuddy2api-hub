@@ -12,6 +12,7 @@ import wb_settings
 import wb_stats_alias
 import wb_time
 import wb_usage_io
+import wb_usage_sqlite
 
 
 def initialize(runtime):
@@ -199,6 +200,10 @@ def perf_stats(sample=5000, realm=None, ttl=None, range=None, since=None, until=
         if hit is not None and (now - hit[0]) < ttl:
             return hit[1]
         data = app._perf_stats_incremental(key, key[0], r, lo, hi, stats=stats)
+        # Cap distinct custom time ranges even when the source never changes.
+        app._perf_cache.pop(key, None)
+        while len(app._perf_cache) >= 16:
+            app._perf_cache.pop(next(iter(app._perf_cache)))
         app._perf_cache[key] = (time.time(), data)
     return data
 
@@ -325,14 +330,15 @@ def _perf_stats_uncached(sample=5000, realm=None, since=None, until=None, stats=
             walls.append(r["elapsed_ms"])
             for b in (mb, rb, ab):
                 b["walls"].append(r["elapsed_ms"])
-        if r.get("tokens_per_sec"):
-            tok_rates.append(r["tokens_per_sec"])
+        tps, hit = wb_usage_sqlite.derived_rates(r)
+        if tps:
+            tok_rates.append(tps)
             for b in (mb, rb, ab):
-                b["tok_rates"].append(r["tokens_per_sec"])
-        if r.get("cache_hit_pct") is not None:
-            hits.append(r["cache_hit_pct"])
+                b["tok_rates"].append(tps)
+        if hit is not None:
+            hits.append(hit)
             for b in (mb, rb, ab):
-                b["hits"].append(r["cache_hit_pct"])
+                b["hits"].append(hit)
     block = app._perf_block
     return {
         "sampled": total,
@@ -592,10 +598,11 @@ def _perf_line_entry(state, line):
         return (at,)
     if until and at_value > until:
         return (at,)
+    tps, hit = wb_usage_sqlite.derived_rates(r)
     return (at, wb_stats_alias.canonical(r.get("model"), table=state.get("aliases")) or "unknown", app.row_realm(r),
             r.get("account") or "(unattributed)", app.row_outcome(r),
             r.get("elapsed_ms"), r.get("ttft_ms"), r.get("gen_ms"),
-            r.get("tokens_per_sec"), r.get("cache_hit_pct"))
+            tps, hit)
 
 
 def _perf_drop_oldest(state):

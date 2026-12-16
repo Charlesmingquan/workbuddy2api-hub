@@ -451,13 +451,10 @@ def build_upstream_body(payload):
     # Prompt mode runs before sanitize/backfill so the gateway prompt is the
     # one the upstream sees, with the client's fingerprint-y system text gone.
     messages = app.apply_prompt_mode(messages)
-    messages = app.sanitize_messages(messages)
-    if configured_effort != "none" or effort != "none":
-        messages = app.backfill_reasoning_content(
-            messages, model, thinking_enabled=thinking_enabled
-        )
-    if not messages or (messages[0].get("role") != "system"):
-        messages = [{"role": "system", "content": app.SYSTEM_PROMPT}] + messages
+    import wb_workers
+    messages = wb_workers.transform(
+        app, messages, model, configured_effort != "none" or effort != "none",
+        thinking_enabled, app.SYSTEM_PROMPT)
     body = dict(payload)
     # Private request markers ride along on the chat body for the Responses
     # path (the namespace map, the local-web-tools flag). They are not part of
@@ -470,20 +467,6 @@ def build_upstream_body(payload):
     # dict(payload) 会把原始模型名一起带过去，所以别名要在这里覆盖回去
     body["model"] = model
     body["messages"] = messages
-    # Repair tool-call pairing before the body leaves: a call whose result never
-    # came back, results split from their batch by an interleaved message, or a
-    # parallel batch split into adjacent assistant messages makes the upstream
-    # reject every later turn of that conversation. Order matters: merge the
-    # split declarations first, so repack sees one complete batch.
-    repaired, _merged = app.merge_adjacent_tool_calls(body["messages"])
-    repaired, _early = app.reorder_early_tool_results(repaired)
-    repaired, _repacked = app.repack_tool_result_blocks(repaired)
-    repaired, _cleaned = app.cleanup_orphan_tool_calls(repaired)
-    # Last shape check: an empty text part is a hard 400 (11151) whichever side
-    # produced it, and it has to run after the merges above because they can
-    # move a string content into a different message.
-    body["messages"] = app.strip_replay_boundaries(app.guard_empty_text_parts(repaired))
-    body["messages"] = app.mirror_upstream_reasoning(body["messages"], model)
     app.translate_max_completion_tokens(body)
     # Upstream GPT-family models enforce a minimum max_output_tokens >= 16;
     # smaller values (e.g. max_tokens=1 from probes) fail with 400 integer_below_min_value (#364, #252).

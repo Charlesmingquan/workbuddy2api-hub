@@ -171,6 +171,10 @@ def usage_snapshot(realm=None, ttl=None, range=None, since=None, until=None):
         if hit is not None and (now - hit[0]) < ttl:
             return hit[1]
         data = app._usage_snapshot_uncached(r, since=lo, until=hi, stats=stats)
+        # Cap distinct custom time ranges even when the source never changes.
+        app._snap_cache.pop(key, None)
+        while len(app._snap_cache) >= 16:
+            app._snap_cache.pop(next(iter(app._snap_cache)))
         app._snap_cache[key] = (time.time(), data)
     return data
 

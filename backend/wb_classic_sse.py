@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import wb_workers
 import os
 import re
 import socket
@@ -36,6 +37,12 @@ def extract_session_key(headers, payload):
 
 
 def estimate_tokens(text):
+    if isinstance(text, str) and len(text) >= 8192:
+        return wb_workers.task("tokens", _estimate_local, text)
+    return _estimate_local(text)
+
+
+def _estimate_local(text):
     if not text:
         return 0
     if not isinstance(text, str):
@@ -210,7 +217,7 @@ def aggregate_stream(raw_iter, model, resp_id):
         if not data:
             continue
         try:
-            chunk = json.loads(data)
+            chunk = wb_workers.decode_event(data)
         except Exception:
             continue
         if first_chunk_at is None:
