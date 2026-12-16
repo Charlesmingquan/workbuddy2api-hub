@@ -41,6 +41,7 @@ def panel_options(app):
         "model_daily_token_limit": wb_settings.model_daily_token_limit(app.ACCOUNTS_DIR),
         "pricing_refresh_minutes": wb_settings.pricing_refresh_minutes(app.ACCOUNTS_DIR),
         "credits_refresh_hours": wb_settings.credits_refresh_hours(app.ACCOUNTS_DIR),
+        "realtime_credit_deduct": wb_settings.realtime_credit_deduct(app.ACCOUNTS_DIR),
         "section_max_height": wb_settings.section_max_height(app.ACCOUNTS_DIR),
         "schedule": dict(wb_settings.schedule_hours(app.ACCOUNTS_DIR),
                          daily_chat=wb_settings.daily_chat_times(app.ACCOUNTS_DIR),
@@ -397,6 +398,13 @@ def _limits_and_schedule(app, handler, payload, reply):
             wb_settings.set_credits_refresh_hours(app.ACCOUNTS_DIR, hours)
         if app.CREDITS_REFRESHER:
             app.CREDITS_REFRESHER.wake()
+    if "realtime_credit_deduct" in payload:
+        raw = payload.get("realtime_credit_deduct")
+        if not isinstance(raw, bool):
+            return handler._error(400, "realtime_credit_deduct must be true or false",
+                               "invalid_request_error")
+        reply["realtime_credit_deduct"] = \
+            wb_settings.set_realtime_credit_deduct(app.ACCOUNTS_DIR, raw)
     if "section_max_height" in payload:
         # Panel window height cap in pixels; 0 turns the cap off. bool is an
         # int subclass and must be rejected explicitly - true would

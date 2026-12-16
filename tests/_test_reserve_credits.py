@@ -95,7 +95,9 @@ class ReserveCreditsTests(unittest.TestCase):
                             "backend", "wb_usage_events.py")
         with open(path, encoding="utf-8") as fh:
             source = fh.read()
-        self.assertIn('acc.consume_credit(fields["credit"])', source)
+        # Deduction stays at the one usage choke point, now through the
+        # switchable/idempotent helper shared with the Go wrappers.
+        self.assertIn('apply_credit_to_account(acc, row', source)
 
     def test_pool_skips_parked_account_and_publishes_state(self):
         with tempfile.TemporaryDirectory(prefix="reserve-pool-") as directory:

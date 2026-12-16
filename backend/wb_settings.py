@@ -49,6 +49,7 @@ MAX_PRICING_REFRESH_MINUTES = 24 * 30 * 60
 DEFAULT_CREDITS_REFRESH_HOURS = 12.0
 MAX_CREDITS_REFRESH_HOURS = 24 * 30
 CREDITS_REFRESH_HOURS_KEY = "credits_refresh_hours"
+REALTIME_CREDIT_DEDUCT_KEY = "realtime_credit_deduct"
 # Panel window height cap, in pixels: a dashboard window (section) taller than
 # this scrolls internally with its title row pinned, instead of stretching the
 # whole page. 0 turns the cap off. The default sits just above the log
@@ -1397,6 +1398,31 @@ def credits_refresh_hours(accounts_dir):
     if value < 0:
         return DEFAULT_CREDITS_REFRESH_HOURS
     return min(value, MAX_CREDITS_REFRESH_HOURS)
+
+
+def realtime_credit_deduct(accounts_dir):
+    """Whether a completed request's upstream credit updates the local balance immediately.
+
+    The background refresher remains the source of truth; this only narrows the
+    stale window between refreshes and makes the dashboard reflect spend at once.
+    Missing/invalid values default to True so existing installs keep the old
+    behaviour of consuming any credit the upstream already reported.
+    """
+    with _lock:
+        raw = load(accounts_dir).get(REALTIME_CREDIT_DEDUCT_KEY)
+    if raw is None:
+        return True
+    return raw is True
+
+
+def set_realtime_credit_deduct(accounts_dir, value):
+    """Persist the immediate-balance hook. Returns the stored bool."""
+    enabled = value is True
+    with _lock:
+        data = load(accounts_dir)
+        data[REALTIME_CREDIT_DEDUCT_KEY] = enabled
+        save(accounts_dir, data)
+    return enabled
 
 
 def set_credits_refresh_hours(accounts_dir, value):

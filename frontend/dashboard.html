@@ -3315,6 +3315,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '需关注': 'Needs attention',
     '本地停用': 'Disabled locally',
     '用量趋势': 'Usage trend',
+    '实时积分扣减': 'Realtime credit deduction',
     '完成请求': 'Completed',
     '未完成请求': 'Incomplete',
     '按网关时间': 'Gateway time',
@@ -5190,6 +5191,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "完成": "完成",
 
     "用量趋势": "用量趨勢",
+    "实时积分扣减": "即時積分扣減",
     "完成请求": "完成請求",
     "未完成请求": "未完成請求",
     "按网关时间": "依閘道時間",
@@ -12984,6 +12986,14 @@ footer .log-path summary{cursor:pointer;color:var(--accent)}
                   <input id="setCreditsRefreshHours" type="number" min="0" step="1" value="12"
                          class="tw-control tw-control-compact tw-input-90">
                   <button class="sec" onclick="saveCreditsRefreshHours(this)">保存</button>
+                </div>
+                <label class="switch tw-mt-1.5">
+                  <input id="setRealtimeCreditDeduct" type="checkbox" onchange="saveRealtimeCreditDeduct(this)">
+                  <span class="switch-track"></span>
+                  <span class="tw-inline-note">实时积分扣减</span>
+                </label>
+                <div class="tw-meta tw-mt-0.5">
+                  开启后，WorkBuddy 国内版/国际版响应中的 <code>credit</code> 会在请求结束时立即扣到对应账号；CodeArts 沿用累计差值，小浣熊沿用余额刷新。后台刷新仍是最终校准来源，本地值只是两次刷新之间的估算。
                 </div>
               </td>
               <td data-label="全局默认"><input id="limitGlobalExpiringWindow" class="limit-input" type="number" min="0" step="1" value="7"></td>
@@ -26452,6 +26462,8 @@ async function loadSettings(showToast, opts){
       if(creditsHoursInput && data.credits_refresh_hours !== undefined){
         creditsHoursInput.value = String(Number(data.credits_refresh_hours || 0));
       }
+      const realtimeCreditInput = document.getElementById('setRealtimeCreditDeduct');
+      if(realtimeCreditInput) realtimeCreditInput.checked = data.realtime_credit_deduct !== false;
 
       const pricingOn = data.pricing_enabled !== false;
       const pricingEnabledInput = document.getElementById('setPricingEnabled');
@@ -27379,6 +27391,17 @@ async function toggleExpiringWindow(el){
 /* 积分数据的后台刷新间隔。分派读的是账号上缓存的积分余额，只有签到/每日活跃
    会刷新它；这里给一个 TTL，超时的账号由后台每十分钟挑最旧的一个刷一次，填 0
    关闭后台刷新。 */
+async function saveRealtimeCreditDeduct(input){
+  const value = !!(input && input.checked);
+  try {
+    await postJSON('/settings/save', {realtime_credit_deduct: value});
+    toast(value ? '已开启实时积分扣减' : '已关闭实时积分扣减', 'ok');
+  } catch(e) {
+    if(input) input.checked = !value;
+    toast('保存失败: ' + e.message, 'bad');
+  }
+}
+
 async function saveCreditsRefreshHours(btn){
   const input = document.getElementById('setCreditsRefreshHours');
   const value = Number(input && input.value);

@@ -178,8 +178,8 @@ from wb_usage_events import (
     _empty_stats, normalize_usage_cache_aliases, _extract_usage, row_realm, row_matches_realm, realm_scope,
     _local_midnight, _local_hour_start, _epoch_or_none, range_window, range_query, _usage_board_window,
     row_outcome, _best_cached_tokens, record_usage, key_credit_exhausted, record_upstream_usage,
-    _after_usage_commit, _persist_usage, upstream_failure_response, record_error, initialize as
-    _init_usage_events,
+    _after_usage_commit, _persist_usage, upstream_failure_response, record_error,
+    apply_credit_to_account, initialize as _init_usage_events,
 )
 from wb_usage_performance import (
     _pct, _perf_block, _stats_settings, _stats_scan, _pricing_aliases, _pricing_estimate,

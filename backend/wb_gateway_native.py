@@ -278,7 +278,7 @@ class Lease:
                     # quotas. Neither hook may be retried after durable commit.
                     try:
                         if row.get("credit"):
-                            self.account.consume_credit(row["credit"])
+                            p.apply_credit_to_account(self.account, row)
                     finally:
                         p._after_usage_commit(row)
                     if outcome == "completed":

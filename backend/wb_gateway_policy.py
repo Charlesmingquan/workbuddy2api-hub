@@ -165,7 +165,7 @@ class UsageObserver:
                     if (isinstance(balance, dict)
                             and getattr(a, "_go_credit_base", (None,))[0] is not balance):
                         a._go_credit_base = (balance, balance.get("remain"))
-                    a.consume_credit(row["credit"])
+                    app.apply_credit_to_account(a, row)
 
     def tick(self):
         self.observe()

@@ -5,6 +5,7 @@ import time
 import wb_codearts
 import wb_keyquota
 import wb_pricing
+import wb_settings
 import wb_time
 import wb_usage_io
 
@@ -79,6 +80,7 @@ def _extract_usage(usage):
         "cached_tokens": app._best_cached_tokens(usage),
         "total_tokens": usage.get("total_tokens") or 0,
         "credit": usage.get("credit") or 0,
+        "credit_source": usage.get("credit_source") or "",
     }
 
 
@@ -263,6 +265,34 @@ def _best_cached_tokens(usage):
     return 0
 
 
+def apply_credit_to_account(account, row, *, accounts_dir=None):
+    """Apply one completed event's credit to its cached account balance.
+
+    This is the single hook used by Python, Go native and the Go policy observer.
+    It is switchable, idempotent and never raises into the request path.
+    """
+    try:
+        if not isinstance(row, dict) or row.get("credit_applied"):
+            return False
+        if row.get("error") or row.get("outcome") not in (None, "completed"):
+            return False
+        amount = float(row.get("credit") or 0)
+        if amount <= 0 or amount > 5000.0:
+            return False
+        directory = accounts_dir or getattr(app, "ACCOUNTS_DIR", None)
+        if directory and not wb_settings.realtime_credit_deduct(directory):
+            return False
+        if account is None:
+            return False
+        account.consume_credit(amount)
+        row["credit_applied"] = True
+        if not row.get("credit_source"):
+            row["credit_source"] = "upstream_response"
+        return True
+    except Exception:
+        return False
+
+
 def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_ms=None, fp=None,
                 account=None, outcome="completed", key=None, effort=None,
                 requested_model=None, fallback_from=None, realm=None, proxy_slot=None, proxy_exit=None,
@@ -331,7 +361,7 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
     # balance can be hours old; subtract this request's real cost at once so
     # reserve_credits keeps working between refreshes (#442).
     if not build_only and acc and fields.get("credit"):
-        acc.consume_credit(fields["credit"])
+        apply_credit_to_account(acc, row, accounts_dir=getattr(app, "ACCOUNTS_DIR", None))
     # Always written, even when the caller presented no key. The empty value is
     # what separates "ran without a key" from rows written before the field
     # existed; the dashboard reports those as two different buckets, and a
