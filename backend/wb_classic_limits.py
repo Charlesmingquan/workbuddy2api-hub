@@ -266,9 +266,16 @@ def gateway_hint(status, message):
     if status == 402 or ("insufficient" in lower and "credit" in lower):
         return ("account credits exhausted at upstream; waiting for daily "
                 "check-in to restore")
-    if "session" in lower and ("not found" in lower or "expired" in lower):
+    if "session" in lower and ("not found" in lower or "expired" in lower
+                                or "not active" in lower or "inactive" in lower
+                                or "invalid session" in lower):
         return ("account session expired at upstream; the account is disabled "
                 "until re-login")
+    if ("blocked by security policy" in lower
+            or "illegal api invocation" in lower
+            or "unapproved channel" in lower):
+        return ("upstream blocked this request by security policy / unapproved "
+                "channel; the gateway retries after repairing the request shape")
     if "content" in lower and ("reject" in lower or "policy" in lower):
         return ("request content was rejected by content policy; adjust the "
                 "prompt and retry")

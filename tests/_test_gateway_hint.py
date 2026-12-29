@@ -30,6 +30,12 @@ class HintClassificationTests(unittest.TestCase):
             (400, "content rejected by policy", "content policy"),
             (404, "no such model: foo-bar", "no such model"),
             (403, "request blocked by WAF", "WAF"),
+            (403, "session is not active", "session expired"),
+            (403, "session inactive", "session expired"),
+            (400, "invalid session", "session expired"),
+            (400, '{"code":11128,"msg":"blocked by security policy"}', "security policy"),
+            (400, "illegal api invocation", "security policy"),
+            (400, "unapproved channel", "security policy"),
         ]
         for status, message, needle in cases:
             hint = proxy.gateway_hint(status, message)

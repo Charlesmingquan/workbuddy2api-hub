@@ -207,6 +207,11 @@ python -X utf8 tests/run_all.py
 
 ---
 
+### Unreleased
+
+- **补齐会话失效与安全策略拦截的 `gateway_hint` 分类**：`session is not active` / `session inactive` / `invalid session` 等会话失效措辞现在也归入「session expired」提示；新增 `blocked by security policy` / `illegal api invocation` / `unapproved channel` 的提示，说明上游按安全策略/非白名单渠道拦截。
+- **Classify more session-dead and security-policy rejections in `gateway_hint`**: session phrasing such as `session is not active` / `session inactive` / `invalid session` now maps to the session-expired hint, and `blocked by security policy` / `illegal api invocation` / `unapproved channel` get a dedicated security-policy rejection hint.
+
 ### v2.9.4
 
 - **账号表表头多选筛选（WPS / Excel 风格）**：WorkBuddy（`档位 / 标签 / 调用 / 状态 / 任务 / 活动 / 出口`）、CodeArts（`状态 / 出口 / 签到`）与小浣熊（`标签 / 状态 / 活动 / 出口`）三张账号表支持表头漏斗多选筛选（列内 OR、跨列 AND、联动计数、保留 0 命中已选项、搜索/全选/反选/清空/仅选），点击漏斗不触发排序，状态与 `th.textContent` 保持干净；新增 `tests/_test_account_col_filter.js`。
