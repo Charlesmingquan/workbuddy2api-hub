@@ -401,9 +401,15 @@ _ENDPOINTS = {
     # so the international CLI identity rides the workbuddy.ai edge, which
     # accepts CLI headers and answers normally.
     ("intl", PRODUCT_CLI): ("https://www.workbuddy.ai", "www.workbuddy.ai"),
-    ("cn", PRODUCT_DESKTOP): (CN_CHAT_BASE, "copilot.tencent.com"),
+    # P0: X-Domain 对齐 agent2api WASM workbuddy 插件 0.1.10 的 debug_traffic 实锤：
+    #   桌面身份 -> X-Domain www.workbuddy.cn
+    #   CLI 身份  -> X-Domain www.codebuddy.cn
+    # 端点仍保留 CN_CHAT_BASE（可被 WB_CN_CHAT_UPSTREAM 覆盖），与 VSCode 的
+    # www.workbuddy.cn 区分；生产 CN 账号统一 CLI 身份，
+    # 实际走 copilot.tencent.com + www.codebuddy.cn，与 agent2api CLI 稳定路径一致。
+    ("cn", PRODUCT_DESKTOP): (CN_CHAT_BASE, "www.workbuddy.cn"),
     ("cn", PRODUCT_VSCODE): ("https://www.workbuddy.cn", "www.workbuddy.cn"),
-    ("cn", PRODUCT_CLI): (CN_CHAT_BASE, "copilot.tencent.com"),
+    ("cn", PRODUCT_CLI): (CN_CHAT_BASE, "www.codebuddy.cn"),
 }
 
 

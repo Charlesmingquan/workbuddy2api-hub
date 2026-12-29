@@ -52,8 +52,10 @@ LEGACY = "https://copilot.tencent.com"
 
 class CnChatUpstreamTest(unittest.TestCase):
     def assert_default(self, got):
-        self.assertEqual(got["desktop"], [LEGACY, "copilot.tencent.com"])
-        self.assertEqual(got["cli"], [LEGACY, "copilot.tencent.com"])
+        # P0: X-Domain 对齐 agent2api WASM workbuddy 插件 0.1.10 实测：
+        # 桌面 -> www.workbuddy.cn，CLI -> www.codebuddy.cn；端点仍跟随 CN_CHAT_BASE。
+        self.assertEqual(got["desktop"], [LEGACY, "www.workbuddy.cn"])
+        self.assertEqual(got["cli"], [LEGACY, "www.codebuddy.cn"])
         self.assertEqual(got["realm_upstream"], LEGACY)
         self.assertEqual(got["tasks"], LEGACY)
 
@@ -66,9 +68,9 @@ class CnChatUpstreamTest(unittest.TestCase):
     def test_override_moves_every_cn_chat_site(self):
         got = probe("https://www.workbuddy.cn/")
         base = "https://www.workbuddy.cn"
-        # 只换"往哪发"：X-Domain 兜底值与 REALM_CONFIGS 的 domain 都不动。
-        self.assertEqual(got["desktop"], [base, "copilot.tencent.com"])
-        self.assertEqual(got["cli"], [base, "copilot.tencent.com"])
+        # 只换"往哪发"：X-Domain 按身份对齐，REALM_CONFIGS 的 domain 兜底不动。
+        self.assertEqual(got["desktop"], [base, "www.workbuddy.cn"])
+        self.assertEqual(got["cli"], [base, "www.codebuddy.cn"])
         self.assertEqual(got["realm_upstream"], base)
         self.assertEqual(got["realm_domain"], "copilot.tencent.com")
         self.assertEqual(got["tasks"], base)

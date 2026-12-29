@@ -202,10 +202,15 @@ export PYTHONPATH=backend   # PowerShell: $env:PYTHONPATH = "backend"
 python -X utf8 tests/run_all.py
 ```
 
-- 417 个套件：311 个 Python + 106 个 JS（`node` 须在 `PATH` 上）。
+- 418 个套件：312 个 Python + 106 个 JS（`node` 须在 `PATH` 上）。
 - 完整版本更新历史请参阅 [**docs/CHANGELOG.md**](https://github.com/niyouqianma/workbuddy2api-hub/blob/main/docs/CHANGELOG.md)。
 
 ---
+
+### Unreleased
+
+- **CN 出站 X-Domain 对齐官方客户端**：国内版 `X-Domain` 兜底按产品区分——桌面端（`workbuddy`）用 `www.workbuddy.cn`，CLI 用 `www.codebuddy.cn`；请求端点仍跟随 `CN_CHAT_BASE`（`WB_CN_CHAT_UPSTREAM` 可覆盖）。同步更新 `tests/_test_cn_chat_upstream.py` 并新增 `tests/_test_cn_identity_endpoint.py`。
+- **Align CN outbound X-Domain with the official clients**: the CN `X-Domain` fallback is now per product — desktop (`workbuddy`) uses `www.workbuddy.cn` and CLI uses `www.codebuddy.cn`; the request endpoint still follows `CN_CHAT_BASE` (overridable via `WB_CN_CHAT_UPSTREAM`). Updates `tests/_test_cn_chat_upstream.py` and adds `tests/_test_cn_identity_endpoint.py`.
 
 ### v2.9.4
 
