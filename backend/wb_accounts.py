@@ -887,6 +887,62 @@ _DEVICE_TOKEN_TTL = 5
 # 官方 WorkBuddy 5.13.2 实测可达 28–38 KB，放宽到 128 KiB（131072 字节）。
 _DEVICE_TOKEN_MAX_BYTES = 131072
 _DEVICE_TOKEN_PUSH_FILE = ".wb-device-tokens.state"
+# P1: refresh 阶段日志（对齐 agent2api 插件 plugin:refresh-journal）。
+# 记录每个账号最近一次刷新的 phase（pending / committed / failed / uncertain），
+# 用于进程重启后识别「上次刷新中途崩溃」的不确定状态，避免盲目重刷触发 12153。
+# 只存状态，不存任何凭据；随账号目录落盘但不进备份导出。
+_REFRESH_JOURNAL_FILE = ".wb-refresh-journal.json"
+_REFRESH_JOURNAL_MAX = 256
+
+
+def _refresh_journal_path(accounts_dir):
+    if not accounts_dir or not os.path.isdir(accounts_dir):
+        return ""
+    return os.path.join(accounts_dir, _REFRESH_JOURNAL_FILE)
+
+
+def _refresh_journal_read(accounts_dir):
+    path = _refresh_journal_path(accounts_dir)
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _refresh_journal_write(accounts_dir, uid, phase, reason=""):
+    """Atomic, bounded, secret-free write of one account's refresh phase."""
+    path = _refresh_journal_path(accounts_dir)
+    if not path or not uid:
+        return
+    try:
+        data = _refresh_journal_read(accounts_dir)
+        entry = {"at": time.time(), "phase": phase}
+        if reason:
+            entry["reason"] = str(reason)[:160]
+        data[str(uid)] = entry
+        if len(data) > _REFRESH_JOURNAL_MAX:
+            for old_uid in sorted(data, key=lambda k: data[k].get("at") or 0)[:len(data) - _REFRESH_JOURNAL_MAX]:
+                data.pop(old_uid, None)
+        tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, sort_keys=True)
+        os.replace(tmp, path)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _refresh_log(msg):
+    """Emit a redacted refresh line through the shared gateway log, if initialised."""
+    try:
+        import wb_gateway_logging
+        if getattr(wb_gateway_logging, "app", None) is not None:
+            wb_gateway_logging.log(msg)
+    except Exception:
+        pass
 _DEVICE_TOKEN_MAX_PUSHED_UIDS = 2048
 _DEVICE_TOKEN_STALE_SECONDS = 300
 _DEVICE_TOKEN_MAX_TTL_SECONDS = 86400
@@ -1658,12 +1714,28 @@ def _refresh_revocation_diagnostic(error):
     return " ".join(filter(None, markers))
 
 
+#: 上游刷新失败时表示「会话/令牌已不可用」的措辞（对齐 agent2api 插件 0.1.10
+#: workbuddy/src/errors.rs 的 refresh 失败语义表）。这些不是 invalid_grant，
+#: 但同样说明刷新救不回来——要标 need-relogin，而不是当网络错误反复重刷。
+_REFRESH_DEAD_PHRASES = (
+    "offline user session not found",
+    "session expired", "session is not active", "session inactive",
+    "invalid session", "session not found",
+    "refresh token expired", "refresh token is expired",
+    "refresh token invalid", "invalid refresh token", "refresh token not found",
+    "token is not active", "token not active",
+    "refresh_token_expired",
+)
+
+
 def is_refresh_revoked_error(err_msg):
     """True when an OAuth refresh error indicates a revoked/invalidated refresh token."""
     low = str(err_msg or "").lower()
     if "invalid_grant" in low or "refresh_token_revoked" in low or "refresh token revoked" in low:
         return True
     if "token has been revoked" in low:
+        return True
+    if any(phrase in low for phrase in _REFRESH_DEAD_PHRASES):
         return True
     return "revoked" in low and ("refresh" in low or "grant" in low or "token" in low)
 
@@ -2266,6 +2338,8 @@ class Account(object):
             # 持久化：6004 的恢复时间是上游给的事实，重启后仍然成立（见 __init__）。
             "modelCaps": model_caps,
             "refreshRevoked": refresh_revoked,
+            "refreshIdentityMismatch": bool(
+                getattr(self, "refresh_identity_mismatch", False)),
             "lastAuthError": last_auth_error,
             "lastAuthErrorAt": last_auth_error_at,
         }
@@ -2795,11 +2869,16 @@ class Account(object):
                 data["uncertainRefreshDigest"] == self._refresh_digest()):
             self._uncertain_refresh = data["uncertainRefreshDigest"]
         self.refresh_revoked = bool(data.get("refreshRevoked")) and not self.is_api_key
+        # P0: 刷新返回了不同身份（uid 变了）的凭证 → 拒绝写入并标记需重新登录。
+        # 与 refreshRevoked 同款：本地持久化、导入时不信任（VOLATILE_FIELDS）。
+        self.refresh_identity_mismatch = (
+            bool(data.get("refreshIdentityMismatch")) and not self.is_api_key)
         error = str(data.get("lastAuthError") or "")
         diagnostic = _refresh_revocation_diagnostic(error) if self.refresh_revoked else ""
         self.last_auth_error = diagnostic or error[:500]
         # A future local exp does not override an explicit upstream revocation.
-        self.token_expired = not self.access_token or bool(diagnostic)
+        self.token_expired = (not self.access_token or bool(diagnostic)
+                              or self.refresh_identity_mismatch)
         self.auth_failed_401 = diagnostic.startswith("HTTP 401") or bool(
             self._uncertain_refresh and data.get("uncertainAccessRejected") is True)
         if diagnostic:
@@ -3845,6 +3924,9 @@ class Account(object):
             return False
         if self.refresh_revocation_confirmed:
             return False
+        if getattr(self, "refresh_identity_mismatch", False):
+            # 已确认刷新返回了别的身份：自动刷新不再重试，等人工重新登录。
+            return False
         if not self.refresh_token:
             self.token_expired = True
             self._set_last_error("no refresh token; sign in again")
@@ -3854,6 +3936,11 @@ class Account(object):
                 self._set_last_error(self.last_auth_error)
                 return False
             self._uncertain_refresh = ""
+        accounts_dir = (getattr(self, "accounts_dir", "")
+                        or (os.path.dirname(self.path) if self.path else ""))
+        _refresh_journal_write(accounts_dir, self.uid, "pending")
+        _refresh_log("refresh attempt: uid=%s realm=%s product=%s phase=pending"
+                     % (self.uid[:8], self.realm, self.product))
         cfg = get_realm_config(self.realm)
         url = cfg["chat_upstream"] + REFRESH_PATH
         headers = {
@@ -3932,6 +4019,9 @@ class Account(object):
                         pass
             else:
                 self._set_last_error("refresh failed: %s" % err_msg, detail=err_msg)
+            _refresh_journal_write(accounts_dir, self.uid, "failed", err_msg[:160])
+            _refresh_log("refresh failed: uid=%s phase=failed reason=%s"
+                         % (self.uid[:8], err_msg[:120]))
             return False
         data = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(data, dict):
@@ -3940,10 +4030,32 @@ class Account(object):
         if not isinstance(token, str) or not token.strip() or (
                 data.get("refreshToken") is not None and not isinstance(data["refreshToken"], str)):
             return self._mark_refresh_uncertain()
+        # P0: refresh 身份一致性守卫。上游偶尔会在刷新时返回另一个身份的
+        # 凭证（或半成功刷新）；直接落盘会让后续请求带着错的 X-User-Id /
+        # X-Domain 打上游 → 401 会话吊销。uid 不一致就拒绝写入并转人工重登。
+        new_uid = jwt_uid(token)
+        if new_uid and self.uid and new_uid != self.uid:
+            self.refresh_identity_mismatch = True
+            self.token_expired = True
+            err = "refresh identity mismatch: uid %s -> %s" % (self.uid, new_uid)
+            self.last_auth_error = err[:500]
+            self.last_auth_error_at = time.time()
+            self._set_last_error("刷新返回了不同账号的凭证，已拒绝写入，请重新登录",
+                                 detail=err)
+            _refresh_journal_write(accounts_dir, self.uid, "failed", err)
+            _refresh_log("refresh identity mismatch: uid=%s phase=failed detail=%s"
+                         % (self.uid[:8], err))
+            if self.path and os.path.exists(os.path.dirname(self.path)):
+                try:
+                    self.save(os.path.dirname(self.path))
+                except Exception:
+                    pass
+            return False
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
         self.refresh_revoked = False
+        self.refresh_identity_mismatch = False
         self.heartbeat_stopped = False
         self.heartbeat_failures = 0
         self.auth_failed_401 = False
@@ -3953,6 +4065,8 @@ class Account(object):
         with self._throttle_lock:
             self.last_error = ""
             self.cooldown_until = 0
+        _refresh_journal_write(accounts_dir, self.uid, "committed")
+        _refresh_log("refresh ok: uid=%s phase=committed" % (self.uid[:8],))
         if self.path and os.path.exists(os.path.dirname(self.path)):
             self.save(os.path.dirname(self.path))
         return True
@@ -5911,6 +6025,9 @@ def _auth_failure_text(text):
         return True
     if "<html" in lower:
         return False
+    # 与插件 0.1.10 对齐：上游把死会话说成这些措辞（不一定带 401）。
+    if any(phrase in lower for phrase in _REFRESH_DEAD_PHRASES):
+        return True
     # Error bodies often contain opaque request IDs or error codes (e.g. 14018)
     # whose digits happen to include ``401``.  When an explicit HTTP status is
     # present and is not 401, ignore bare ``401`` digits in the body while still
@@ -8317,7 +8434,8 @@ EXPORT_VERSION = 1
 # disabled flag from another machine would silently cripple the target pool.
 VOLATILE_FIELDS = ("cooldownUntil", "lastError", "credits", "lastCheckin",
                    "lastDailyChat", "lastActivityReport", "modelCaps", "tier",
-                   "refreshRevoked", "lastAuthError", "lastAuthErrorAt")
+                   "refreshRevoked", "refreshIdentityMismatch",
+                   "lastAuthError", "lastAuthErrorAt")
 
 # The subset of VOLATILE_FIELDS that must not round-trip through the local
 # credential file at all: they are not trusted on load and not written by save(),

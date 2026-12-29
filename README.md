@@ -202,10 +202,15 @@ export PYTHONPATH=backend   # PowerShell: $env:PYTHONPATH = "backend"
 python -X utf8 tests/run_all.py
 ```
 
-- 417 个套件：311 个 Python + 106 个 JS（`node` 须在 `PATH` 上）。
+- 419 个套件：313 个 Python + 106 个 JS（`node` 须在 `PATH` 上）。
 - 完整版本更新历史请参阅 [**docs/CHANGELOG.md**](https://github.com/niyouqianma/workbuddy2api-hub/blob/main/docs/CHANGELOG.md)。
 
 ---
+
+### Unreleased
+
+- **OAuth 刷新身份一致性守卫与刷新阶段日志**：刷新返回的访问令牌若与当前账号 `uid` 不一致，拒绝写入并持久化 `refreshIdentityMismatch`（转入人工重新登录、停止自动刷新）；补充 `session expired` / `session not active` / `refresh token expired` 等会话说失效措辞的识别；新增刷新阶段日志 `.wb-refresh-journal.json`（`pending` / `committed` / `failed`，原子写、有条数上限、不含凭据、不进备份导出）。
+- **OAuth refresh identity guard and refresh phase journal**: Rejects and persists a refresh access token whose `uid` differs from the account (`refreshIdentityMismatch`, requiring manual re-login and stopping auto-refresh); recognizes dead-session refresh phrases such as `session expired` / `session not active` / `refresh token expired`; adds a bounded, atomic, secret-free `.wb-refresh-journal.json` phase journal (`pending` / `committed` / `failed`, excluded from backups).
 
 ### v2.9.4
 
