@@ -13726,7 +13726,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
   </div>
-  <section id="liveStrip" title="网关进程启动后记录的已完成请求与 Token，聊天并发为当前占用与上限">>
+  <section id="liveStrip" title="网关进程启动后记录的已完成请求与 Token，聊天并发为当前占用与上限">
     <div class="live-title"><h2>实时负载</h2><small>全部出口 60s</small></div>
     <div class="live-stat"><span>RPM</span><b id="liveRpm">—</b></div>
     <div class="live-stat"><span>TPM</span><b id="liveTpm">—</b></div>
@@ -13768,7 +13768,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   </div>
 
   <div id="pulse">
-    <section class="pulse-series">>
+    <section class="pulse-series">
       <div class="pulse-head">
         <h2>用量趋势</h2>
         <div class="tw-segment" id="pulseRange">
@@ -13785,7 +13785,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="pulsePlot"></div><div id="pulseAxis" aria-hidden="true"></div>
       <div class="pulse-caption"><span>按网关时间</span><output id="pulseValue"></output></div>
     </section>
-    <section id="pulseHealth">>
+    <section id="pulseHealth">
       <div class="pulse-head"><h2>账号概况</h2><button class="sec mini" onclick="openPulseAccounts()">查看账号</button></div>
       <div class="pulse-track" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="pulse-count"><span>可用</span><b>—</b></div>
@@ -13813,7 +13813,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   <!-- 融合后的：模型性能与用量矩阵 -->
   
 
-  <section id="recentRequestsSection">>
+  <section id="recentRequestsSection">
     <div class="tw-section-head">
       <h2 class="tw-section-title">请求列表<em id="recentRealmTag" class="tw-realm-tag"></em><em id="recentCount"></em></h2>
       <div class="tw-inline-actions">
@@ -13920,7 +13920,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
   <!-- 版本模型库与能力清单 -->
-  <section id="gatewayModelsSection">>
+  <section id="gatewayModelsSection">
     <div class="tw-section-head">
       <h2 class="next-models-heading tw-section-title"><span>模型清单</span><em id="modelsRealmTag" class="tw-realm-tag"></em><em id="availModelCount"></em></h2>
       <div class="tw-inline-actions">
@@ -14003,7 +14003,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   <!-- 拆分模式下账号区块的落点（页头之后、原顺序）；合并模式搬走之后这里就空着 -->
   <span id="accountsHomeAnchor" hidden></span>
   <!-- CodeArts 视图：账号池由本进程直接管理。 -->
-  <section id="codeartsAccountsSection" style="display:none">>
+  <section id="codeartsAccountsSection" style="display:none">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 class="acct-title-row" style="margin:0">CodeArts 账号<em id="codeartsAcctCount" class="acct-count-pill"></em></h2>
       <div class="legend" style="margin:0">账号、token 续期、模型发现、冷却与签到都由本进程直接完成。</div>
@@ -14058,7 +14058,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
   </section>
   <!-- 小浣熊视图：商汤 Raccoon 账号池由本进程直接管理。 -->
-  <section id="raccoonAccountsSection" style="display:none">>
+  <section id="raccoonAccountsSection" style="display:none">
     <h2 class="acct-title-row" title="多个小浣熊账号按会话粘性 + 积分/权重/429动态分布调度；某个账号异常时自动切换">
       <span id="raccoonAccountsToggle">小浣熊账号</span><em id="raccoonAcctCount" class="acct-count-pill"></em>
     </h2>
@@ -14133,14 +14133,14 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </div>
   </section>
-  <section id="raccoonDisabledSection" style="display:none">>
+  <section id="raccoonDisabledSection" style="display:none">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 style="margin:0">当前禁用<em id="raccoonDisabledRealmTag" style="color:var(--dim);font-weight:500"> · 小浣熊</em><em id="raccoonDisabledCount"></em></h2>
       <div class="legend" style="margin:0"><span>「本地停用」需手动启用；「凭证失效/会话到顶」需重新登录；「冷却/限流」到点自动恢复；「保留积分暂停」充值或调整阈值后恢复</span></div>
     </div>
     <div id="raccoonDisabledList"></div>
   </section>
-  <section id="workbuddyAccountsSection">>
+  <section id="workbuddyAccountsSection">
     <h2 class="acct-title-row" title="多个账号按会话粘性 + 轮询使用；某个账号被上游拒绝时自动切到下一个">
       <span id="accountsToggle">账号列表</span><em id="acctCount" class="acct-count-pill"></em>
     </h2>
@@ -14240,7 +14240,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
   <!-- 当前禁用总览：把散落在账号卡片上的停用/限流状态汇总成一张表。
        数据全部取自 /accounts（window.ACCOUNTS），不额外发请求。 -->
-  <section id="workbuddyDisabledSection">>
+  <section id="workbuddyDisabledSection">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 style="margin:0">当前禁用<em id="disabledRealmTag" style="color:var(--dim);font-weight:500"></em><em id="disabledCount"></em></h2>
       <div class="legend" style="margin:0"><span>「账号封禁」需官方申诉；「上游限流」到点自动恢复；「本地停用」需手动启用；「日限额」次日零点恢复</span></div>
@@ -14259,7 +14259,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   </div>
   <!-- 每日任务：国际版每日签到与国内版每日福利放在同一块，但每个动作仍有独立
        入口；一键执行每日任务只是把它们串起来，不改变单项语义。 -->
-  <section id="sectionDailyTasks" style="margin-bottom:24px">>
+  <section id="sectionDailyTasks" style="margin-bottom:24px">
     <div class="dt-card dt-card-master">
       <div class="dt-head">
         <div class="tw-section-lead">
@@ -14407,7 +14407,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
   <!-- 一次性 / 活动福利：成长任务、活动任务与小程序任务。猫猫旅行、连登、
        抽奖、夜猫子都不在这里，避免一次点击误消耗每日额度。 -->
-  <section id="sectionGrowthTasks">>
+  <section id="sectionGrowthTasks">
     <div class="tw-section-head">
       <div class="tw-section-lead">
         <h2 class="tw-section-title">一次性 / 活动福利</h2>
@@ -14453,7 +14453,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   <!-- 签到与活跃记录：读 wb_activity.py 落下的结构化历史（GET /activity/history），
        一行一次真实尝试。筛选全部由服务端做（range/task/result/uid/limit），前端
        只拼查询串与渲染，免得两处各写一份筛选规则再慢慢跑偏。 -->
-  <section id="workbuddyActivitySection">>
+  <section id="workbuddyActivitySection">
     <div class="tw-section-head">
       <h2 class="tw-section-title">签到与活跃记录 <em id="activityCount"></em></h2>
       <div class="tw-inline-actions">
@@ -14500,7 +14500,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </div>
 
-    <section id="mediaTasksSection">>
+    <section id="mediaTasksSection">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">最近任务 <em id="mediaTasksState"></em></h2>
@@ -14510,7 +14510,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
       <div id="mediaTasksList" class="table-wrap"></div>
     </section>
-    <section id="mediaModelsSection">>
+    <section id="mediaModelsSection">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">可用媒体模型 <em id="mediaModelsState"></em></h2>
@@ -14521,7 +14521,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="mediaModelsList" class="table-wrap"></div>
     </section>
 
-    <section id="mediaImageFormatSection">>
+    <section id="mediaImageFormatSection">
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">图片格式兼容 <em id="setImageFormatState"></em></h2>
         <div class="tw-help">
@@ -14548,7 +14548,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section>>
+    <section>
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">媒体能力（生图 / 生视频） <em id="setMediaState">(始终开启)</em></h2>
         <div class="tw-help">
@@ -14598,7 +14598,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
     <!-- 去水印：配置 + 就地试用。上游生图会在画面底部留一条纯白带（水印位），
          裁掉它比重新生成一张便宜得多——这里是纯本地像素运算，一个字节都不发上游。 -->
-    <section>>
+    <section>
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">图片去水印 <em id="setWatermarkState"></em></h2>
         <div class="tw-help">
@@ -14656,7 +14656,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
     <!-- 文本嵌入：与生图/生视频同一套 Key、同一套选号，但走的是上游 /v2/embeddings，
          模型注册表和对话模型是两套——这里只填上游真实 id，不要填别名。 -->
-    <section>>
+    <section>
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">文本嵌入 <em id="setEmbeddingsState"></em></h2>
         <div class="tw-help">
@@ -14688,7 +14688,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
     <!-- MCP：没有开关，也不该有——它是给外部客户端连的端点，面板这边只负责把地址和
          工具清单讲清楚，顺便把配置片段复制出去。 -->
-    <section>>
+    <section>
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">MCP 服务 <em id="mcpState"></em></h2>
@@ -14785,7 +14785,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
   <!-- ====================== ② + ③ 主区两栏：时序 | 热力图 ====================== -->
   <div class="maingrid">
-    <section class="panel">>
+    <section class="panel">
       <div class="phead">
         <h2>Token 时序</h2>
         <span class="hint" id="seriesHint">—</span>
@@ -14806,7 +14806,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section class="panel">>
+    <section class="panel">
       <div class="phead">
         <h2>请求列表</h2>
         <span class="hint">实时活动流</span>
@@ -14819,7 +14819,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </section>
   </div>
 
-  <section id="modelCreditTrend" class="panel" aria-labelledby="modelCreditTrendTitle" hidden>>
+  <section id="modelCreditTrend" class="panel" aria-labelledby="modelCreditTrendTitle" hidden>
     <div class="phead">
       <h2 id="modelCreditTrendTitle">每日积分换算</h2>
       <div class="credit-trend-controls">
@@ -14848,7 +14848,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   </section>
 
   <!-- ====================== ④ 用量明细 ====================== -->
-  <section class="panel">>
+  <section class="panel">
     <div class="phead">
       <h2>用量明细</h2>
       <div class="spacer"></div>
@@ -14869,7 +14869,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
   </section>
 
   <!-- ====================== ③ 工作回溯（B 版：全宽 + 年度统计） ====================== -->
-  <section class="panel">>
+  <section class="panel">
     <div class="phead">
       <h2>工作回溯</h2>
         <span class="hint">近一年每日活动</span>
@@ -15023,7 +15023,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </div>
 
-    <section id="routingCenterSection">>
+    <section id="routingCenterSection">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">调度顺序 <em id="setRoutingState"></em></h2>
@@ -15056,7 +15056,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="routingStats" class="routing-stats">最近 24 小时路由统计加载中…</div>
     </section>
 
-    <section id="sectionRoutingPreview">>
+    <section id="sectionRoutingPreview">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">路由试算</h2>
@@ -15119,7 +15119,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
     <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，
          增删区块无需同步改动这里。 -->
-    <section data-cat="access" data-settings-group="basic">>
+    <section data-cat="access" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">面板访问密码 <em id="setPwdState"></em></h2>
@@ -15141,7 +15141,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic" data-setting-keywords="ip_blacklist ip 黑名单 cidr 403">>
+    <section data-cat="access" data-settings-group="basic" data-setting-keywords="ip_blacklist ip 黑名单 cidr 403">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">入站 IP 黑名单 <em id="setIpBlacklistState"></em></h2>
@@ -15158,7 +15158,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">>
+    <section data-cat="access" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">界面语言 <em id="setUiLanguageState"></em></h2>
@@ -15183,7 +15183,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">>
+    <section data-cat="access" data-settings-group="basic">
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">顶部页签显示 <em id="setPagesState"></em></h2>
         <div class="tw-help">
@@ -15193,7 +15193,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="setPagesList" class="tw-inline-actions"></div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">>
+    <section data-cat="access" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">账号独立成一个页签 <em id="setAccountsSeparateState"></em></h2>
@@ -15211,7 +15211,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">>
+    <section data-cat="access" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">面板窗口限高 <em id="setWinMaxHeightState"></em></h2>
@@ -15230,7 +15230,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-                                        <section data-cat="network" data-settings-group="api">>
+                                        <section data-cat="network" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">CodeArts 接入 <em id="setCodeartsState"></em></h2>
@@ -15301,7 +15301,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-                                        <section data-cat="network" data-settings-group="api" data-setting-keywords="raccoon 小浣熊 商汤 images checkin">>
+                                        <section data-cat="network" data-settings-group="api" data-setting-keywords="raccoon 小浣熊 商汤 images checkin">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">小浣熊 (Raccoon) 接入 <em id="setRaccoonState"></em></h2>
@@ -15416,7 +15416,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-                                        <section data-cat="network" data-settings-group="network">>
+                                        <section data-cat="network" data-settings-group="network">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">账号代理槽 <em id="slotState"></em></h2>
@@ -15434,7 +15434,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="slotDiscover"></div>
     </section>
 
-    <section data-cat="limits" data-settings-group="api">>
+    <section data-cat="limits" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">账号限额 <em id="setLimitsState"></em></h2>
@@ -15576,7 +15576,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </section>
 
 
-    <section id="creditGuard" data-cat="limits" data-settings-group="api">>
+    <section id="creditGuard" data-cat="limits" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">积分保护</h2>
@@ -15621,7 +15621,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </section>
 
 
-      <section data-cat="system" data-settings-group="model">>
+      <section data-cat="system" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型价格估算 <em id="setPricingEnabledState"></em></h2>
@@ -15674,7 +15674,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="setModelAliases" data-cat="models" data-settings-group="model" data-setting-keywords="alias /v1/models">>
+      <section id="setModelAliases" data-cat="models" data-settings-group="model" data-setting-keywords="alias /v1/models">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型别名开关 <em id="setModelAliasesEnabledState"></em></h2>
@@ -15692,7 +15692,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="setUnifiedModels" data-cat="models" data-settings-group="model" data-setting-keywords="unified_models 统一模型 互备模型表 出口感知 wb_cn wb_intl codearts fallback 回退">>
+      <section id="setUnifiedModels" data-cat="models" data-settings-group="model" data-setting-keywords="unified_models 统一模型 互备模型表 出口感知 wb_cn wb_intl codearts fallback 回退">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">互备模型表（统一模型 / 出口映射） <em id="setUnifiedModelsState"></em></h2>
@@ -15731,7 +15731,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="stats_model_aliases 统计归并 codearts_pricing_estimate CodeArts 估价 请求合并统计 用量">>
+      <section data-cat="models" data-settings-group="model" data-setting-keywords="stats_model_aliases 统计归并 codearts_pricing_estimate CodeArts 估价 请求合并统计 用量">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">请求统计归并与 CodeArts 估价 <em id="setUsageModelSettingsState"></em></h2>
@@ -15766,7 +15766,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="anthropic claude /v1/messages">>
+      <section data-cat="models" data-settings-group="model" data-setting-keywords="anthropic claude /v1/messages">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">启用 Anthropic Messages 接口 (Claude) <em id="setAnthropicMessagesState"></em></h2>
@@ -15787,7 +15787,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">>
+      <section data-cat="models" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">思考等级挡位映射 <em id="setReasoningEffortMapState"></em></h2>
@@ -15805,7 +15805,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">>
+      <section data-cat="models" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">按 API Key 过滤模型列表 <em id="setFilterModelsByKeyState"></em></h2>
@@ -15823,7 +15823,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">>
+      <section data-cat="models" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">只列出可用模型 <em id="setModelsOnlyAvailableState"></em></h2>
@@ -15841,7 +15841,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">>
+      <section data-cat="models" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">文本 / 媒体号池隔离 <em id="setPoolSeparationState"></em></h2>
@@ -15860,7 +15860,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-                                                            <section data-cat="network" data-settings-group="network">>
+                                                            <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">自动切换出站身份 <em id="setAutoSwitchState"></em></h2>
@@ -15895,7 +15895,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network">>
+      <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">新登默认出站身份与预热后置 <em id="setLoginOnboardingState"></em></h2>
@@ -15934,7 +15934,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="basic">>
+      <section data-cat="network" data-settings-group="basic">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">数据用途声明 <em id="setPrivateDataState"></em></h2>
@@ -15956,7 +15956,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="basic">>
+      <section data-cat="network" data-settings-group="basic">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">出站提示词双向脱敏 <em id="setPromptRedactState"></em></h2>
@@ -15985,7 +15985,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network" class="idver-compact">>
+      <section data-cat="network" data-settings-group="network" class="idver-compact">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">出站身份版本号 <em id="setIdentityVersionsState"></em></h2>
@@ -16048,7 +16048,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network">>
+      <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">设备 Token 文件 <em id="setDeviceTokenState"></em></h2>
@@ -16113,7 +16113,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network">>
+      <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">桌面端会话上报与心跳 <em id="setSessionHeartbeatState"></em></h2>
@@ -16141,7 +16141,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network">>
+      <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">桌面 chat 兼容头 <em id="setDesktopChatCompatState"></em></h2>
@@ -16159,7 +16159,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network" class="tls-status-compact">>
+      <section data-cat="network" data-settings-group="network" class="tls-status-compact">
         <div class="tls-status-head">
           <div>
             <h2 class="tw-section-title">出站 TLS 状态 <em id="setOutboundTlsState"></em></h2>
@@ -16178,7 +16178,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="tasks" data-settings-group="model">>
+      <section data-cat="tasks" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">全局提示词 <em id="setGlobalPromptState"></em></h2>
@@ -16205,7 +16205,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="tasks" data-settings-group="model">>
+      <section data-cat="tasks" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">本地网络工具 <em id="setLocalWebToolsState"></em></h2>
@@ -16226,7 +16226,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="api">>
+      <section data-cat="models" data-settings-group="api">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">网页工具网关 <em id="setWebGatewayState"></em></h2>
@@ -16317,7 +16317,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">>
+      <section data-cat="models" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">剩余用量优先调度 <em id="setRemainingPriorityState"></em></h2>
@@ -16341,7 +16341,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </details>
       </section>
 
-      <section data-cat="network" data-settings-group="model" data-setting-keywords="realm_fallback_chain 互备 跨出口回退 realm fallback key preference pin">>
+      <section data-cat="network" data-settings-group="model" data-setting-keywords="realm_fallback_chain 互备 跨出口回退 realm fallback key preference pin">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">跨出口回退（国际版 → 国内版）与互备 <em id="setRealmFallbackState"></em></h2>
@@ -16376,7 +16376,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">>
+      <section data-cat="models" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型额度窗口探针 <em id="setWindowProbeState"></em></h2>
@@ -16400,7 +16400,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </details>
       </section>
 
-      <section data-cat="network" data-settings-group="stability">>
+      <section data-cat="network" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">出口级瞬时失败退避 <em id="setEgressBackoffState"></em></h2>
@@ -16417,7 +16417,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="models" data-settings-group="stability" data-setting-keywords="model_fallback 6004 降级链 限流映射 fallback">>
+      <section data-cat="models" data-settings-group="stability" data-setting-keywords="model_fallback 6004 降级链 限流映射 fallback">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型 6004 逐级降级链 <em id="setModelFallbackState"></em></h2>
@@ -16449,7 +16449,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="stability" data-settings-group="stability">>
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">风控连坐暂停保护 <em id="setRestrictionHoldState"></em></h2>
@@ -16472,7 +16472,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">>
+      <section data-cat="models" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型额度定时主动查询 <em id="setQuotaScanState"></em></h2>
@@ -16497,7 +16497,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <div id="quotaScanState" class="tw-mt-2.5"></div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">用量聚合保留窗口 <em id="setUsageKeepState"></em></h2>
@@ -16523,7 +16523,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">请求列表与明细保留 <em id="setUsageRetentionState"></em></h2>
@@ -16561,7 +16561,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="limits" data-settings-group="stability">>
+      <section data-cat="limits" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">单请求体上限</h2>
@@ -16576,7 +16576,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="limits" data-settings-group="stability">>
+      <section data-cat="limits" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
@@ -16597,7 +16597,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="limits" data-settings-group="stability">>
+      <section data-cat="limits" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">上游正文响应超时 <em id="setBodyTimeoutState"></em></h2>
@@ -16637,7 +16637,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="chatScheduling" data-cat="limits" data-settings-group="stability">>
+      <section id="chatScheduling" data-cat="limits" data-settings-group="stability">
         <div class="tw-section-head">
           <h2 class="tw-section-title">并发与调度设置 <em id="setAccountConcurrentState" role="status"></em></h2>
           <span class="schedule-status" id="chatLiveStatus">等待实时数据</span>
@@ -16730,7 +16730,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <div class="tw-help" id="workerInactive" hidden>未运行 Python 经典内核</div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">>
+      <section data-cat="models" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">更稳的会话粘滞键 <span class="help-mark" role="button" tabindex="0" aria-label="功能说明" onclick="toggleHelpDetail('affinityStableKeyHelp', event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHelpDetail('affinityStableKeyHelp', event);}">!</span> <em id="setAffinityStableKeyState"></em></h2>
@@ -16750,7 +16750,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="kernelPanel" data-cat="kernel" data-settings-group="kernel">>
+      <section id="kernelPanel" data-cat="kernel" data-settings-group="kernel">
 <!--wb-panel:kernel.html-->
 <button type="button" id="gwReview" class="sec" data-no-i18n hidden>重新打开升级与内核向导</button>
 <!--wb-panel:selftest.html-->
@@ -16758,7 +16758,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </section>
 
 
-      <section id="usageDbSection" data-cat="system" data-settings-group="system">>
+      <section id="usageDbSection" data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">用量存储 <em id="usageDbState"></em></h2>
@@ -16792,7 +16792,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">日志落库 <em id="setLogDbState"></em></h2>
@@ -16829,7 +16829,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">统计时区 <em id="setTzState"></em></h2>
@@ -16849,7 +16849,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="dataBackupSection" data-cat="system" data-settings-group="system">>
+      <section id="dataBackupSection" data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">数据备份与恢复</h2>
@@ -16866,7 +16866,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <div id="dataBackupStatus" class="layout-muted" role="status" aria-live="polite"></div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">更新 <em id="setUpdateState"></em></h2>
@@ -16943,7 +16943,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">版本回退 <em id="setRollbackState"></em></h2>
@@ -16966,7 +16966,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <div id="setRollbackHint" class="tw-help tw-mt-2"></div>
       </section>
 
-      <section data-cat="system" data-settings-group="system">>
+      <section data-cat="system" data-settings-group="system">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">运行信息</h2>
@@ -17006,7 +17006,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
     <div id="apiPaneModels" class="api-pane" role="tabpanel" aria-labelledby="apiModelTab">
-      <section data-api-nav="模型调用 Key" class="tw-api-surface tw-api-section">>
+      <section data-api-nav="模型调用 Key" class="tw-api-surface tw-api-section">
         <div class="api-section-head tw-api-heading">
           <div>
             <div class="tw-api-kicker">Model access</div>
@@ -17044,7 +17044,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
     <div id="apiPaneKeys" class="api-pane" role="tabpanel" aria-labelledby="apiKeyTab">
-      <section data-api-nav="外部账号接口 Key" class="tw-api-surface tw-api-section">>
+      <section data-api-nav="外部账号接口 Key" class="tw-api-surface tw-api-section">
         <div class="api-section-head tw-api-heading">
           <div>
             <div class="tw-api-kicker">Account API</div>
@@ -17071,7 +17071,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
     <div id="apiPaneRecords" class="api-pane" role="tabpanel" aria-labelledby="apiRecordsTab">
-      <section data-api-nav="调用记录" class="tw-api-surface tw-api-section">>
+      <section data-api-nav="调用记录" class="tw-api-surface tw-api-section">
         <div class="api-section-head tw-api-heading">
           <div>
             <div class="tw-api-kicker">Audit trail</div>
@@ -17085,7 +17085,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
     <div id="apiPaneDocs" class="api-pane" role="tabpanel" aria-labelledby="apiDocsTab">
-      <section data-api-nav="接口文档" class="tw-api-surface tw-api-section">>
+      <section data-api-nav="接口文档" class="tw-api-surface tw-api-section">
         <div class="tw-api-kicker">Reference</div>
         <label class="api-doc-picker">
           <span>接口列表</span>
@@ -17124,7 +17124,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </div>
 
     <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，增删区块无需同步改动。 -->
-    <section class="agent-connection-panel">>
+    <section class="agent-connection-panel">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">连接信息 <em id="agentConnState"></em></h2>
@@ -17148,7 +17148,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div class="tw-help">「全局 API Key」表示不在客户端配置里写入具体 Key，客户端沿用网关当前生效的全局 Key。</div>
     </section>
 
-    <section>>
+    <section>
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">本机客户端 <em id="agentDetectState"></em></h2>
@@ -17159,7 +17159,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="agentCardGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px"></div>
     </section>
 
-    <section>>
+    <section>
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">其他客户端</h2>
         <div class="tw-help">任何支持 OpenAI 兼容或 Anthropic Messages 协议的客户端都可以手动接入本网关，把下面的地址填进客户端的 Base URL / API 地址即可；Key 到「接入 → 模型调用 Key」复制。</div>
