@@ -17108,7 +17108,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
               <span class="api-doc-method tw-api-method">GET</span><span class="api-doc-path tw-api-doc-path">/v1/accounts?realm=intl</span>
             </button>
           </aside>
-          <section class="api-doc-detail tw-api-doc-body" id="apiDocDetail">></section>
+          <section class="api-doc-detail tw-api-doc-body" id="apiDocDetail"></section>
         </div>
       </section>
     </div>
@@ -37988,11 +37988,11 @@ function renderExternalApiDoc(id){
   document.querySelectorAll('#apiDocList .api-doc-item').forEach(function(item){ item.classList.toggle('active', item.getAttribute('data-doc') === window.EXTERNAL_API_DOC_SELECTED); });
   const rows = (doc.params || []).map(function(row){ return '<tr><td class="mono">' + esc(row[0]) + '</td><td>' + esc(row[1]) + '</td><td>' + esc(row[2]) + '</td><td>' + esc(row[3]) + '</td></tr>'; }).join('');
   detail.innerHTML = '<div class="api-section-head tw-api-heading"><div><h3 class="tw-api-title">' + esc(doc.title) + '</h3><p class="tw-api-copy"><span class="api-doc-method tw-api-method">' + esc(doc.method) + '</span> <span class="mono tw-api-code">' + esc(doc.path) + '</span></p></div><span class="api-scope-chip">需要 ' + esc(doc.scope) + '</span></div>'
-    + '<section class="tw-api-doc-section">><h3>接口约定</h3><div class="api-doc-contract tw-api-contract">' + esc(doc.contract) + '</div></section>'
-    + '<section class="tw-api-doc-section">><h3>请求参数</h3><div class="tw-api-scroll"><table class="api-param-table tw-api-table"><thead><tr><th>参数</th><th>类型</th><th>必填</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>'
-    + '<section class="tw-api-doc-section">><div class="layout-section-head api-example-head tw-api-example-head"><h3>完整 cURL 示例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;curl&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(doc.curl()) + '</pre></section>'
-    + '<section class="tw-api-doc-section">><div class="layout-section-head api-example-head tw-api-example-head"><h3>请求实例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;request&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(JSON.stringify(doc.request, null, 2)) + '</pre></section>'
-    + '<section class="tw-api-doc-section">><div class="layout-section-head api-example-head tw-api-example-head"><h3>响应示例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;response&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(JSON.stringify(doc.response, null, 2)) + '</pre></section>';
+    + '<section class="tw-api-doc-section"><h3>接口约定</h3><div class="api-doc-contract tw-api-contract">' + esc(doc.contract) + '</div></section>'
+    + '<section class="tw-api-doc-section"><h3>请求参数</h3><div class="tw-api-scroll"><table class="api-param-table tw-api-table"><thead><tr><th>参数</th><th>类型</th><th>必填</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>'
+    + '<section class="tw-api-doc-section"><div class="layout-section-head api-example-head tw-api-example-head"><h3>完整 cURL 示例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;curl&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(doc.curl()) + '</pre></section>'
+    + '<section class="tw-api-doc-section"><div class="layout-section-head api-example-head tw-api-example-head"><h3>请求实例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;request&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(JSON.stringify(doc.request, null, 2)) + '</pre></section>'
+    + '<section class="tw-api-doc-section"><div class="layout-section-head api-example-head tw-api-example-head"><h3>响应示例</h3><button type="button" class="sec mini tw-api-button tw-api-button-secondary tw-api-button-small" onclick="copyExternalApiExample(&quot;response&quot;)">复制</button></div><pre class="api-doc-pre tw-api-pre">' + esc(JSON.stringify(doc.response, null, 2)) + '</pre></section>';
 }
 
 function selectExternalApiDoc(id, button){
