@@ -522,7 +522,8 @@ def build_citations(text, sources):
 
 def follow_up_with_tool_results(internal_calls, holder, model, session_key, t_start,
                                 drop_tools=False, allowed_accounts=None,
-                                reasoning_content=None):
+                                reasoning_content=None, allowed_models=None,
+                                routing_order=None):
     """执行反代自己代跑的网路工具，把结果喂回模型，回传新的上游连线。
 
     drop_tools=True 表示这是最后一轮：把网路工具从工具清单收回，模型没有东西
@@ -582,6 +583,10 @@ def follow_up_with_tool_results(internal_calls, holder, model, session_key, t_st
     kwargs = dict(session_key=session_key, target_realm=holder.get("realm"))
     if allowed_accounts is not None:
         kwargs["allowed_accounts"] = allowed_accounts
+    if allowed_models is not None:
+        kwargs["allowed_models"] = allowed_models
+    if routing_order is not None:
+        kwargs["routing_order"] = routing_order
     return app.open_upstream(body, **kwargs)
 
 
