@@ -24,6 +24,7 @@ import time
 
 import wb_client_aliases
 import wb_model_fallback
+import wb_routing_order
 import wb_time
 
 DEFAULT_PANEL_PASSWORD = "admin"
@@ -1017,6 +1018,11 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
         # source of truth and the list survives a restart.
         data.pop("api_key", None)
         data.pop("api_key_set", None)
+        # 删除 Key 时同步清掉 routing.key_orders 里的残留覆盖，避免 256 条上限被墓碑占满。
+        routing = data.get("routing")
+        if isinstance(routing, dict) and isinstance(routing.get("key_orders"), dict):
+            live_ids = {e.get("id") for e in cleaned if e.get("id") and not e.get("deleted_at")}
+            routing["key_orders"] = {k: v for k, v in routing["key_orders"].items() if k in live_ids}
         save(accounts_dir, data)
         return [e for e in cleaned if not e.get("deleted_at")]
 
@@ -5184,6 +5190,48 @@ def find_proxy_slot(accounts_dir, slot_id):
         if entry["id"] == slot_id:
             return entry
     return None
+
+
+# ------------------------------------------------------------------
+# 路由阶段顺序（动态加载；只改可调阶段的相对顺序）
+# ------------------------------------------------------------------
+ROUTING_KEY = "routing"
+
+
+def routing_config(accounts_dir):
+    """Return normalized `{order, key_orders}` for the routing control center."""
+    raw = load(accounts_dir).get(ROUTING_KEY)
+    return wb_routing_order.parse_settings_routing(raw)
+
+
+def validate_routing_patch(raw):
+    """Validate an incoming `routing` patch dict for `/settings/save`."""
+    return wb_routing_order.validate_patch(raw)
+
+
+def set_routing_config(accounts_dir, patch):
+    """Persist validated `routing` fields and return the normalized config."""
+    clean = validate_routing_patch(patch)
+    with _lock:
+        data = load(accounts_dir)
+        cur = routing_config(accounts_dir)
+        if "order" in clean:
+            cur["order"] = clean["order"]
+        if "key_orders" in clean:
+            cur["key_orders"] = clean["key_orders"]
+        data[ROUTING_KEY] = cur
+        save(accounts_dir, data)
+    return cur
+
+
+def routing_order(accounts_dir, key_id=None):
+    """Return the effective stage order for one request (global or per-key)."""
+    return wb_routing_order.order_for(routing_config(accounts_dir), key_id)
+
+
+def routing_status(accounts_dir):
+    """Validity of the stored routing config (surfaced in the panel)."""
+    return wb_routing_order.diagnose(load(accounts_dir).get(ROUTING_KEY))
 
 
 # ------------------------------------------------------------------

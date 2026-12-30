@@ -26,6 +26,64 @@ type routingPolicy struct {
 	AffinityStableKey      *bool                        `json:"affinity_stable_key_enabled,omitempty"`
 	RestrictionHoldSeconds *int                         `json:"restriction_hold_seconds,omitempty"`
 	ModelFallback          modelFallbackConfig          `json:"model_fallback,omitempty"`
+	RoutingOrder           []string                     `json:"-"`
+	RoutingKeyOrders       map[string][]string          `json:"-"`
+}
+
+// DefaultRoutingOrder mirrors backend/wb_routing_order.py. The locked stages
+// are fixed; only model_fallback and realm_fallback may swap places.
+var defaultRoutingOrder = []string{
+	"alias", "unified", "hard_gate", "pinned", "restriction", "credit", "account",
+	"model_fallback", "realm_fallback",
+}
+
+func normalizeRoutingOrder(raw []string) ([]string, bool) {
+	if len(raw) == 0 {
+		return append([]string(nil), defaultRoutingOrder...), true
+	}
+	if len(raw) != len(defaultRoutingOrder) {
+		return append([]string(nil), defaultRoutingOrder...), false
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		item = strings.ToLower(strings.TrimSpace(item))
+		if item == "" || seen[item] {
+			return append([]string(nil), defaultRoutingOrder...), false
+		}
+		seen[item] = true
+		out = append(out, item)
+	}
+	for _, item := range defaultRoutingOrder {
+		if !seen[item] {
+			return append([]string(nil), defaultRoutingOrder...), false
+		}
+	}
+	for i, locked := range defaultRoutingOrder[:7] {
+		if out[i] != locked {
+			return append([]string(nil), defaultRoutingOrder...), false
+		}
+	}
+	return out, true
+}
+
+// realmFirst reports whether cross-realm fallback should run before the model
+// fallback chain for this API key (per-key override wins over the global order).
+func (q routingPolicy) realmFirst(keyID string) bool {
+	order := q.RoutingOrder
+	if keyID != "" && len(q.RoutingKeyOrders[keyID]) > 0 {
+		order = q.RoutingKeyOrders[keyID]
+	}
+	realmIdx, modelIdx := -1, -1
+	for i, stage := range order {
+		switch stage {
+		case "realm_fallback":
+			realmIdx = i
+		case "model_fallback":
+			modelIdx = i
+		}
+	}
+	return realmIdx >= 0 && modelIdx >= 0 && realmIdx < modelIdx
 }
 
 func diskRouting(m diskFields, p *deepPolicy) bool {
@@ -113,6 +171,30 @@ func diskRouting(m diskFields, p *deepPolicy) bool {
 				}
 				if len(cleaned) > 0 {
 					q.ModelFallback.Chains[lk] = cleaned
+				}
+			}
+		}
+	}
+	q.RoutingOrder = append([]string(nil), defaultRoutingOrder...)
+	q.RoutingKeyOrders = map[string][]string{}
+	if _, has := m["routing"]; has {
+		var rr struct {
+			Order     []string            `json:"order"`
+			KeyOrders map[string][]string `json:"key_orders"`
+		}
+		if m.read("routing", &rr) {
+			q.RoutingOrder, _ = normalizeRoutingOrder(rr.Order)
+			if len(rr.KeyOrders) > 256 {
+				rr.KeyOrders = nil
+			}
+			for keyID, order := range rr.KeyOrders {
+				keyID = strings.TrimSpace(keyID)
+				if keyID == "" {
+					continue
+				}
+				clean, ok := normalizeRoutingOrder(order)
+				if ok && len(order) > 0 {
+					q.RoutingKeyOrders[keyID] = clean
 				}
 			}
 		}

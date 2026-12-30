@@ -1074,6 +1074,16 @@ class ManagementRoutes:
     def _route_device_token_feeder_refresh(self):
         return wb_management_settings.device_token_feeder_refresh(app, self)
 
+    def _handle_routing_preview(self):
+        """Read-only dry-run of the routing stages (POST /settings/routing/preview)."""
+        import wb_management_settings
+        return wb_management_settings.routing_preview(app, self)
+
+    def _handle_routing_stats(self):
+        """24h routing observability summary (GET /settings/routing/stats)."""
+        import wb_management_settings
+        return wb_management_settings.routing_stats(app, self)
+
     def _handle_settings_save(self):
         """Persist panel-managed settings cleanly, refusing writes to corrupt settings.json."""
         payload = self._payload_or_error()

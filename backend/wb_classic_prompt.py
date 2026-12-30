@@ -285,6 +285,17 @@ def key_open_kwargs(entry):
         out["allowed_accounts"] = allowed
     if isinstance(entry, dict) and entry.get("models"):
         out["allowed_models"] = list(entry.get("models") or [])
+    # Per-key routing order override (routing.key_orders). Only carried when the
+    # key actually has one, so the unrestricted path stays byte-identical.
+    key_id = entry.get("id") if isinstance(entry, dict) else None
+    if key_id:
+        try:
+            routes = wb_settings.routing_config(app.ACCOUNTS_DIR).get("key_orders") or {}
+            override = routes.get(str(key_id))
+            if override:
+                out["routing_order"] = list(override)
+        except Exception:
+            pass
     return out
 
 

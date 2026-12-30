@@ -34,7 +34,7 @@ function check(label, ok, detail) {
 
 const NAV_IDS = [
   'btnNavGateway', 'btnNavAccounts', 'btnNavApi', 'btnNavTasks',
-  'btnNavMedia', 'btnNavAnalytics', 'btnNavLogs', 'btnNavSettings',
+  'btnNavMedia', 'btnNavAnalytics', 'btnNavLogs', 'btnNavRouting', 'btnNavSettings',
   'btnNavModels', 'btnNavRequests',
 ];
 NAV_IDS.forEach(function(id){

@@ -13,6 +13,9 @@ import re
 import threading
 import time
 
+import wb_model_fallback
+import wb_routing_order
+
 from wb_gateway_runtime import gateway_module, resolve_accounts_dir as _accounts_dir
 
 MAX_CHAIN_ENTRIES = 12
@@ -367,6 +370,161 @@ def _open_raccoon(payload, session_key, allowed):
     return stream, account, ""
 
 
+def _model_fallback_config():
+    try:
+        import wb_settings
+        return wb_settings.model_fallback_config(_accounts_dir())
+    except Exception:
+        return {"enabled": False, "auto_chain": False, "chains": {}}
+
+
+def _model_quota_exhausted(exc):
+    """Errors a different model could fix (rate limit / 6004 / credit cap)."""
+    proxy = _proxy()
+    if isinstance(exc, proxy.RateLimited):
+        return True
+    if int(getattr(exc, "status", 0) or 0) == 429:
+        return True
+    return str(getattr(exc, "code", "") or "") == "CREDIT_EXHAUSTED"
+
+
+def _next_fallback_model(current_model, requested_model, realm, visited,
+                         allowed_models, cfg):
+    """Pick the next model from the 6004 chain (same rules as classic upstream)."""
+    if not cfg or cfg.get("enabled") is not True:
+        return ""
+    chains = cfg.get("chains") or {}
+    avail, free = ([], [])
+    if cfg.get("auto_chain"):
+        try:
+            avail, free = _proxy()._fallback_model_catalog(realm)
+        except Exception:
+            avail, free = ([], [])
+    cands = wb_model_fallback.resolve_candidates(
+        current_model, chains, auto_chain=False, visited=visited)
+    if (not cands and requested_model and requested_model != current_model):
+        cands = wb_model_fallback.resolve_candidates(
+            requested_model, chains, auto_chain=False, visited=visited)
+    if cfg.get("auto_chain"):
+        auto_cands = wb_model_fallback.resolve_candidates(
+            current_model, {}, auto_chain=True,
+            available_models=avail, free_models=free,
+            visited=set(visited) | set(cands))
+        cands = list(cands) + list(auto_cands)
+    proxy = _proxy()
+    visited_low = {str(m or "").strip().lower() for m in visited}
+    other_realm = "cn" if realm == "intl" else "intl"
+    for cand in cands:
+        try:
+            resolved = proxy.intl_model_alias(cand, realm)
+        except Exception:
+            resolved = cand
+        if not resolved or not wb_model_fallback.is_callable_model(resolved):
+            continue
+        if resolved.lower() in visited_low or cand.lower() in visited_low:
+            continue
+        try:
+            if proxy.is_model_banned(resolved):
+                continue
+            if proxy.exclusive_realm(resolved) == other_realm:
+                continue
+        except Exception:
+            pass
+        if allowed_models:
+            import wb_settings
+            key_stub = {"models": allowed_models}
+            if not (wb_settings.key_allows_model(key_stub, cand)
+                    or wb_settings.key_allows_model(key_stub, resolved)):
+                continue
+        return resolved
+    return ""
+
+
+def _open_realm_first(payload, session_key, requested, realm, plan, legacy_first,
+                      allowed_accounts, primary_opener, kwargs):
+    """跨出口回退排在模型 6004 链之前：模型打满先换出口，全部出口打满才换模型。
+
+    每一跳模型都会重新走一遍完整的出口链；最多 ``MAX_FALLBACK_HOPS`` 跳。
+    """
+    proxy = _proxy()
+    cfg = _model_fallback_config()
+    allowed_models = kwargs.get("allowed_models")
+    visited = {m for m in (requested,) if m}
+    current = requested
+    hops = 0
+    error = None
+    while True:
+        for index, target in enumerate(plan):
+            model = (current if index == 0 else
+                     model_for(current, target, allowed_accounts,
+                               allowed_models=allowed_models))
+            if index and not model:
+                log("[realm-fallback] 跳过 %s：没有 %r 的对等模型" % (target, current))
+                continue
+            body = payload if model == requested else dict(payload, model=model)
+            try:
+                if (target in ("codearts", "raccoon") and index == 0
+                        and hops == 0 and primary_opener is not None):
+                    stream, account, _billed, effort = primary_opener()
+                elif target == "codearts":
+                    stream, account, effort = _open_codearts(body, session_key, allowed_accounts)
+                elif target == "raccoon":
+                    stream, account, effort = _open_raccoon(body, session_key, allowed_accounts)
+                else:
+                    attempt_kwargs = dict(kwargs)
+                    if allowed_accounts is not None:
+                        attempt_kwargs["allowed_accounts"] = allowed_accounts
+                    # The outer loop owns the model chain in this mode.
+                    attempt_kwargs["allow_model_fallback"] = False
+                    if index or hops:
+                        attempt_kwargs.pop("prebuilt_body", None)
+                    stream, account, effort = proxy.open_upstream_with_fallback(
+                        body, session_key=session_key, target_realm=target,
+                        allow_realm_fallback=(legacy_first if (index == 0 and hops == 0)
+                                              else False),
+                        **attempt_kwargs)
+                served = (target if target in ("codearts", "raccoon")
+                          else str(getattr(account, "realm", "") or target))
+                if hops:
+                    log("[routing-order] 全出口打满 -> 模型改走 %s（%s -> %s，出口 %s）"
+                        % (model, requested or "-", model, served))
+                elif index:
+                    log("[realm-fallback] %s 限流，已改走 %s（%s → %s）"
+                        % (realm, served, requested or "-", model))
+                try:
+                    stream._wb_routing_order = list(routing_order or ())
+                    stream._wb_fallback_stage = ("model_fallback" if hops else
+                                                ("realm_fallback" if index else ""))
+                    stream._wb_fallback_hops = hops + (1 if index else 0)
+                except Exception:
+                    pass
+                return stream, account, effort, served
+            except Exception as exc:
+                if not retryable(exc):
+                    raise
+                error = exc
+                continue
+        # 所有出口都失败了：只有「换模型可能修好」的错误才继续升级到模型链。
+        if error is None:
+            raise RuntimeError("no usable account for %s" % (requested or "?"))
+        if not _model_quota_exhausted(error):
+            raise error
+        if hops >= wb_model_fallback.MAX_FALLBACK_HOPS:
+            raise error
+        next_model = _next_fallback_model(current, requested, realm, visited,
+                                          allowed_models, cfg)
+        if not next_model:
+            raise error
+        hops += 1
+        visited.add(current)
+        visited.add(next_model)
+        log("[routing-order] model '%s' exhausted on all exits (%s) -> "
+            "falling back to '%s' (hop %d/%d)"
+            % (current, ",".join(plan), next_model, hops,
+               wb_model_fallback.MAX_FALLBACK_HOPS))
+        current = next_model
+
+
 def open_cross_upstream(payload, session_key=None, target_realm=None,
                         allow_realm_fallback=True, allowed_accounts=None,
                         primary_opener=None, **kwargs):
@@ -375,8 +533,19 @@ def open_cross_upstream(payload, session_key=None, target_realm=None,
     ``primary_opener`` 交给调用方传自己的原始开流函数（例如
     ``Handler._open_codearts_chat``），保证关闭回退时行为与改动前逐字节一致，
     也让只 mock 了该方法的既有测试继续成立。
+
+    当 settings 的路由顺序把「跨出口回退」排在「模型 6004 降级链」之前时，
+    这里接管模型链：模型打满先换出口，全部出口打满才换模型。
     """
     proxy = _proxy()
+    routing_order = kwargs.pop("routing_order", None)
+    if routing_order is None:
+        try:
+            import wb_settings
+            routing_order = wb_settings.routing_order(_accounts_dir())
+        except Exception:
+            routing_order = None
+    realm_first = bool(routing_order) and wb_routing_order.realm_before_model(routing_order)
     requested = str((payload or {}).get("model") or "")
     realm = target_realm or proxy.detect_model_realm(requested) or proxy.CURRENT_REALM
     if not enabled():
@@ -407,6 +576,9 @@ def open_cross_upstream(payload, session_key=None, target_realm=None,
     for target in route_targets:
         if target not in plan:
             plan.append(target)
+    if realm_first and _model_fallback_config().get("enabled") is True:
+        return _open_realm_first(payload, session_key, requested, realm, plan,
+                                 legacy_first, allowed_accounts, primary_opener, kwargs)
     error = None
     allowed_models = kwargs.get("allowed_models")
     for index, target in enumerate(plan):

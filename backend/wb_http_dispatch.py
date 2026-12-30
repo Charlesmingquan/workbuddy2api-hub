@@ -374,6 +374,14 @@ class GatewayDispatch:
             return self._gateway_wizard(True)
         if path == "/settings/gateway":
             return self._gateway_panel(True)
+        if path == "/settings/routing/preview":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._handle_routing_preview()
+        if path == "/settings/routing/stats":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._handle_routing_stats()
         if path in ("/settings", "/settings/save"):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")

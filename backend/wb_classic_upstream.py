@@ -25,14 +25,15 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                   allow_product_switch=True,
                   pin_account=None, defer_egress_success=False,
                   allowed_accounts=None, allowed_models=None, extra_exclude=None,
-                  native_prepare=None):
+                  native_prepare=None, allow_model_fallback=True, routing_order=None):
     realm = target_realm or app.detect_model_realm(payload.get("model")) or app.CURRENT_REALM
     # Native leases own their own admission and release cycle.
     guard = None if native_prepare is not None else wb_accounts.CreditGuard(app, realm)
     try:
         result = _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_switch,
                                 pin_account, defer_egress_success, allowed_accounts, allowed_models,
-                                extra_exclude, native_prepare, guard)
+                                extra_exclude, native_prepare, guard,
+                                allow_model_fallback=allow_model_fallback)
         if guard and guard.held:
             guard.bind_response(result[0])
         return result
@@ -44,7 +45,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
 
 def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_switch,
                    pin_account, defer_egress_success, allowed_accounts, allowed_models,
-                   extra_exclude, native_prepare, guard):
+                   extra_exclude, native_prepare, guard, allow_model_fallback=True):
     # Refresh the daily guards before picking. The scan underneath is
     # incremental and TTL-cached, so this is a stat() plus a cached dict on
     # the hot path, and an account parked by any of the guards is skipped
@@ -72,7 +73,10 @@ def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_swi
         fb_cfg = wb_settings.model_fallback_config(app.ACCOUNTS_DIR)
     except Exception:
         fb_cfg = {"enabled": False, "auto_chain": False, "chains": {}}
-    fb_enabled = bool(fb_cfg.get("enabled"))
+    # The routing control center can move the cross-realm stage ahead of this
+    # one: the caller then drives the model chain itself, so this run must let
+    # the 6004 / quota error escape as RateLimited instead of hopping models.
+    fb_enabled = bool(fb_cfg.get("enabled")) and allow_model_fallback
 
     # Only pass `allowed` when the request actually carries a restriction: a
     # stub pool in tests (and any external pool implementation) keeps its old
@@ -568,6 +572,8 @@ def _open_upstream(payload, session_key, realm, prebuilt_body, allow_product_swi
                 if fallback_hops > 0:
                     try:
                         resp._wb_fallback_from = initial_model
+                        resp._wb_fallback_stage = "model_fallback"
+                        resp._wb_fallback_hops = fallback_hops
                     except Exception:
                         pass
                 slot_held = None

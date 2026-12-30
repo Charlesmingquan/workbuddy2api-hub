@@ -47,9 +47,9 @@ type deepPolicy struct {
 	AccountDeviceTokens                    map[string]string          `json:"-"`
 	local                                  *autonomy
 
-	Profiles        map[string]string              `json:"profiles"`
-	IntlModels      map[string]string              `json:"intl_models"`
-	RouteModels     map[string]map[string][]string `json:"route_models"`
+	Profiles           map[string]string              `json:"profiles"`
+	IntlModels         map[string]string              `json:"intl_models"`
+	RouteModels        map[string]map[string][]string `json:"route_models"`
 	EmbeddingRealms    map[string]string              `json:"embedding_realms"`
 	EmbeddingMaxInputs int                            `json:"embedding_max_inputs,omitempty"`
 	dispatch.Config
@@ -60,20 +60,20 @@ type deepPolicy struct {
 	FilterModelsByKey   *bool                        `json:"filter_models_by_key,omitempty"`
 	ExposedModels       map[string][]string          `json:"exposed_models,omitempty"`
 	Prompt              string                       `json:"prompt"`
-	MaxPayloadMB  int                          `json:"max_payload_mb,omitempty"`
-	ReplacePrompt bool                         `json:"replace_prompt"`
-	Features      map[string]bool              `json:"features"`
-	Settings      string                       `json:"settings"`
-	Digest        string                       `json:"digest"`
-	ValidUntil    int64                        `json:"valid_until"`
-	Deny          []string                     `json:"deny"`
-	Since         int64                        `json:"since"`
-	Headers       map[string]map[string]string `json:"media_headers"`
-	Upstream      deepUpstreamTimeouts         `json:"upstream,omitempty"`
-	Redact        promptRedactConfig           `json:"prompt_redact,omitempty"`
-	StrictSettlement  bool                `json:"strict_settlement,omitempty"`
-	FreeModels        []string            `json:"free_models,omitempty"`
-	FreeModelsByRealm map[string][]string `json:"free_models_by_realm,omitempty"`
+	MaxPayloadMB        int                          `json:"max_payload_mb,omitempty"`
+	ReplacePrompt       bool                         `json:"replace_prompt"`
+	Features            map[string]bool              `json:"features"`
+	Settings            string                       `json:"settings"`
+	Digest              string                       `json:"digest"`
+	ValidUntil          int64                        `json:"valid_until"`
+	Deny                []string                     `json:"deny"`
+	Since               int64                        `json:"since"`
+	Headers             map[string]map[string]string `json:"media_headers"`
+	Upstream            deepUpstreamTimeouts         `json:"upstream,omitempty"`
+	Redact              promptRedactConfig           `json:"prompt_redact,omitempty"`
+	StrictSettlement    bool                         `json:"strict_settlement,omitempty"`
+	FreeModels          []string                     `json:"free_models,omitempty"`
+	FreeModelsByRealm   map[string][]string          `json:"free_models_by_realm,omitempty"`
 }
 type deepEngine struct {
 	restricted      sync.Map // uid -> realm; empty while the initial ledger write is pending
@@ -1495,6 +1495,23 @@ func (g *gateway) deepRequest(w http.ResponseWriter, r *http.Request, routeName 
 			continue
 		}
 		if chat && !provider && status == 429 && p.ModelFallback.Enabled && written.status == 0 && len(usage) == 0 && r.Context().Err() == nil {
+			// Realm-first routing order: try the remaining exits with the current
+			// model before hopping along the 6004 model chain. Mirrors Python
+			// wb_realm_fallback._open_realm_first.
+			if key, ok := dispatch.RouteKey(cfg, secret); p.realmFirst(func() string {
+				if ok {
+					return key.ID
+				}
+				return ""
+			}()) && candidateIndex+1 < len(candidates) {
+				candidateIndex++
+				last = lease
+				lease.Release(status)
+				attempted = false
+				d.persistCooldown()
+				lease = nil
+				continue
+			}
 			if fallbackModels == nil {
 				triedModels[strings.ToLower(initialModel)] = true
 				for _, cand := range resolveModelFallbackCandidates(p, a.Realm, initialModel, cfg.Accounts) {

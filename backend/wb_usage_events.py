@@ -298,7 +298,7 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
                 account=None, outcome="completed", key=None, effort=None,
                 requested_model=None, fallback_from=None, realm=None, proxy_slot=None, proxy_exit=None,
                 kind="chat", media=None, request_id=None, status=None, auto_retry=False,
-                build_only=False):
+                build_only=False, routing_order=None, fallback_stage=None, hops=None):
     """Record one finished request as exactly one JSONL row.
 
     A request without a usage block still gets a row (flagged usage_missing):
@@ -339,6 +339,12 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
         row["requested_model"] = requested_model
     if fallback_from and fallback_from != model:
         row["fallback_from"] = fallback_from
+    if routing_order:
+        row["routing_order"] = list(routing_order)
+    if fallback_stage:
+        row["fallback_stage"] = fallback_stage
+    if hops:
+        row["hops"] = int(hops)
     if request_id:
         row["request_id"] = request_id
     if auto_retry:
@@ -463,6 +469,15 @@ def record_upstream_usage(upstream, requested_model, usage, **kwargs):
     if account is not None:
         kwargs.setdefault("proxy_slot", account.proxy_slot)
         kwargs.setdefault("proxy_exit", app.egress_exit(account.proxy))
+    routing_order = getattr(upstream, "_wb_routing_order", None)
+    fallback_stage = getattr(upstream, "_wb_fallback_stage", None)
+    hops = getattr(upstream, "_wb_fallback_hops", None)
+    if routing_order is not None:
+        kwargs.setdefault("routing_order", routing_order)
+    if fallback_stage:
+        kwargs.setdefault("fallback_stage", fallback_stage)
+    if hops:
+        kwargs.setdefault("hops", hops)
     app.record_usage(billed_model, usage, requested_model=requested_model,
                  fallback_from=fallback_from, auto_retry=auto_retry, **kwargs)
 

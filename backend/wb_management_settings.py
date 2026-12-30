@@ -14,6 +14,7 @@ import wb_identity
 import wb_ledger
 import wb_pool_scope
 import wb_raccoon
+import wb_routing_order
 import wb_settings
 import wb_update_request
 import wb_upstream_pool
@@ -209,6 +210,12 @@ def panel_options(app):
         "prompt": wb_settings.prompt_config(app.ACCOUNTS_DIR),
         "content_rescue": app.CONTENT_RESCUE.stats(),
         "model_fallback": wb_settings.model_fallback_config(app.ACCOUNTS_DIR),
+        "routing": wb_settings.routing_config(app.ACCOUNTS_DIR),
+        "routing_status": wb_settings.routing_status(app.ACCOUNTS_DIR),
+        "routing_stages": wb_routing_order.stages_view(
+            wb_settings.routing_config(app.ACCOUNTS_DIR)),
+        "routing_default_order": list(wb_routing_order.DEFAULT_ORDER),
+        "routing_adjustable": list(wb_routing_order.ADJUSTABLE_STAGES),
         "ip_blacklist": wb_settings.ip_blacklist(app.ACCOUNTS_DIR),
         "window_probe": wb_settings.window_probe(app.ACCOUNTS_DIR),
         "quota_scan_models": wb_settings.quota_scan_models(app.ACCOUNTS_DIR),
@@ -1377,6 +1384,13 @@ def _upstreams_and_media(app, handler, payload, reply):
                 app.ACCOUNTS_DIR, raw)
         except ValueError as exc:
             return handler._error(400, str(exc), "invalid_request_error")
+    if "routing" in payload:
+        raw = payload.get("routing")
+        try:
+            reply["routing"] = wb_settings.set_routing_config(app.ACCOUNTS_DIR, raw)
+        except ValueError as exc:
+            return handler._error(400, str(exc), "invalid_request_error")
+        reply["routing_stages"] = wb_routing_order.stages_view(reply["routing"])
     if "ip_blacklist" in payload:
         raw = payload.get("ip_blacklist")
         try:
@@ -1386,3 +1400,180 @@ def _upstreams_and_media(app, handler, payload, reply):
             return handler._error(400, str(exc), "invalid_request_error")
         app.invalidate_ip_blacklist_cache()
     return _CONTINUE
+
+
+def routing_preview(app, handler):
+    """Dry-run of the routing stages for one model/realm/key selection.
+
+    Read-only: reports which stages apply and what each one would do, so the
+    panel can show the effective chain before a request arrives.
+    """
+    payload = handler._payload_or_error()
+    if payload is None:
+        return None
+    model = str(payload.get("model") or "").strip()
+    realm = str(payload.get("realm") or "").strip().lower() or app.CURRENT_REALM
+    key_id = payload.get("key_id")
+    key_id = str(key_id).strip() if key_id else None
+    cfg = wb_settings.routing_config(app.ACCOUNTS_DIR)
+    order = list(wb_routing_order.order_for(cfg, key_id))
+    realm_first = wb_routing_order.realm_before_model(order)
+    rows = []
+    aliases = {}
+    try:
+        aliases = wb_settings.effective_model_aliases(app.ACCOUNTS_DIR) or {}
+    except Exception:
+        aliases = {}
+    resolved_unified = ""
+    try:
+        resolved_unified = wb_settings.resolve_unified_model(
+            model, realm, app.ACCOUNTS_DIR) or ""
+    except Exception:
+        resolved_unified = ""
+    for stage_id in order:
+        meta = wb_routing_order.stage_meta(stage_id)
+        meta.update({"id": stage_id, "active": True, "detail": ""})
+        if stage_id == "alias":
+            target = aliases.get(model) or ""
+            meta["detail"] = ("%s → %s" % (model, target)) if target else "无别名改写"
+        elif stage_id == "unified":
+            if resolved_unified and resolved_unified != model:
+                meta["detail"] = "%s → %s（出口 %s）" % (model, resolved_unified, realm)
+            else:
+                meta["detail"] = "无统一映射，原样转发"
+        elif stage_id == "hard_gate":
+            notes = []
+            try:
+                if model and app.is_model_banned(model):
+                    notes.append("模型被封禁")
+            except Exception:
+                pass
+            try:
+                owner = app.exclusive_realm(model) if model else ""
+                if owner and owner != realm:
+                    notes.append("模型只属于出口 %s" % owner)
+            except Exception:
+                pass
+            meta["detail"] = "；".join(notes) if notes else "未被封禁，放行"
+        elif stage_id == "pinned":
+            meta["detail"] = "仅 /u/<ref>/ 请求生效"
+        elif stage_id == "restriction":
+            try:
+                hold = app.restriction_hold_remaining(realm)
+            except Exception:
+                hold = 0
+            meta["detail"] = ("暂停中，剩余 %ds" % int(hold)) if hold > 0 else "未暂停"
+        elif stage_id == "credit":
+            try:
+                guard = wb_settings.credit_guard_config(app.ACCOUNTS_DIR)
+                meta["detail"] = ("已启用，下限 %s 积分" % guard.get("min_credits", "-")
+                                  if guard.get("enabled") else "未启用")
+            except Exception:
+                meta["detail"] = ""
+        elif stage_id == "account":
+            try:
+                snap = app.account_inflight_snapshot()
+                meta["detail"] = "并发槽位 %s" % (snap if isinstance(snap, (int, str)) else "")
+            except Exception:
+                meta["detail"] = ""
+        elif stage_id == "model_fallback":
+            try:
+                fb = wb_settings.model_fallback_config(app.ACCOUNTS_DIR)
+                targets = (fb.get("chains") or {}).get(model) or []
+                if not fb.get("enabled"):
+                    meta["active"] = False
+                    meta["detail"] = "未启用"
+                elif targets:
+                    meta["detail"] = "→ " + " → ".join(targets[:4])
+                else:
+                    meta["detail"] = "自动回退（免费优先）" if fb.get("auto_chain") else "无该模型的映射"
+            except Exception:
+                meta["detail"] = ""
+        elif stage_id == "realm_fallback":
+            try:
+                targets = wb_realm_targets(realm, app.ACCOUNTS_DIR)
+            except Exception:
+                targets = []
+            if not targets:
+                meta["active"] = False
+                meta["detail"] = "该出口没有互备目标"
+            else:
+                meta["detail"] = " → ".join(targets[:4])
+        rows.append(meta)
+    pool = {}
+    try:
+        for acct in (getattr(app.POOL, "accounts", []) if app.POOL else []):
+            r = str(getattr(acct, "realm", "") or "")
+            if not r:
+                continue
+            bucket = pool.setdefault(r, {"total": 0, "enabled": 0})
+            bucket["total"] += 1
+            if getattr(acct, "enabled", False):
+                bucket["enabled"] += 1
+    except Exception:
+        pool = {}
+    return handler._json(200, {
+        "ok": True,
+        "model": model,
+        "realm": realm,
+        "key_id": key_id,
+        "order": order,
+        "realm_first": realm_first,
+        "stages": rows,
+        "pool": pool,
+    })
+
+
+def routing_stats(app, handler):
+    """24h routing observability summary from the usage ledger (read-only)."""
+    import json as _json
+    import os as _os
+    import sqlite3
+    import time as _time
+    path = _os.path.join(getattr(app, "USAGE_DIR", ""), "ledger.sqlite3")
+    stages = {}
+    orders = {}
+    hops_total = 0
+    hops_max = 0
+    total = 0
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        con.row_factory = sqlite3.Row
+        since = _time.time() - 86400
+        for row in con.execute("select raw from events where at >= ? order by at desc limit 5000", (since,)):
+            try:
+                raw = _json.loads(row["raw"] or "{}")
+            except Exception:
+                continue
+            total += 1
+            stage = str(raw.get("fallback_stage") or "")
+            stages[stage or "none"] = stages.get(stage or "none", 0) + 1
+            order = raw.get("routing_order")
+            if isinstance(order, list) and order:
+                key = "realm_first" if order.index("realm_fallback") < order.index("model_fallback") else "model_first"
+                orders[key] = orders.get(key, 0) + 1
+            try:
+                hops = int(raw.get("hops") or 0)
+            except Exception:
+                hops = 0
+            hops_total += hops
+            if hops > hops_max:
+                hops_max = hops
+        con.close()
+    except Exception as exc:
+        return handler._json(200, {"ok": False, "error": str(exc), "total": 0,
+                                   "fallback_stage": {}, "orders": {}, "hops_avg": 0, "hops_max": 0})
+    return handler._json(200, {
+        "ok": True,
+        "window_hours": 24,
+        "total": total,
+        "fallback_stage": stages,
+        "orders": orders,
+        "hops_avg": round(hops_total / total, 2) if total else 0,
+        "hops_max": hops_max,
+    })
+
+
+def wb_realm_targets(realm, accounts_dir):
+    import wb_realm_fallback
+    return wb_realm_fallback.targets(realm, accounts_dir)

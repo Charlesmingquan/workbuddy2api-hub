@@ -183,6 +183,7 @@ wb_probes.py
 wb_prompt.py
 wb_provider_catalog.py
 wb_realm_fallback.py
+wb_routing_order.py
 wb_proxy.py
 wb_quota_scan.py
 wb_raccoon.py
