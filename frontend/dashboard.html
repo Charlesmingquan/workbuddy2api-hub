@@ -2933,7 +2933,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "Go 已暂停接收请求，请检查调度配置和用量账本。": "Go paused admission. Check the scheduling settings and usage ledger.",
     "请求已暂停": "Requests paused",
     "切换内核，查看进程、请求去向与结算状态。": "Switch engines and monitor processes, routing and settlements.",
-    "7 个分组 · 43 项": "7 groups · 43 settings",
     "当前运行": "Running",
     "已保存": "Saved",
     "用量账本": "Usage ledger",
@@ -5864,7 +5863,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "Go 已暂停接收请求，请检查调度配置和用量账本。": "Go 已暫停接收請求，請檢查排程設定及用量帳本。",
     "请求已暂停": "請求已暫停",
     "切换内核，查看进程、请求去向与结算状态。": "切換核心，查看行程、請求去向與結算狀態。",
-    "7 个分组 · 43 项": "7 個群組 · 43 項",
     "当前运行": "目前執行",
     "用量账本": "用量帳本",
     "运行时长": "運行時間",
@@ -7763,6 +7761,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     if(lang === 'en' || lang === 'zh-Hant'){ restore(document.documentElement); walk(document.documentElement); observeOn(); }
     else { restore(document.documentElement); }
     syncButtons();
+    try { if(typeof window.wbSyncSettingsCounts === 'function') window.wbSyncSettingsCounts(); } catch(e){}
   }
   window.toggleLangMenu = function(evt){
     if(evt){ evt.preventDefault(); evt.stopPropagation(); }
@@ -13335,13 +13334,13 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <svg class="next-nav-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
       </button>
         <div class="next-nav-sub" id="nextSidebarSettingsSub" role="group" aria-label="设置分组" hidden>
-          <button type="button" class="next-nav-sub-item active" data-settings-group="basic" data-tone="basic" aria-pressed="true" onclick="nextOpenSettingsGroup('basic')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">常规与安全</span><span class="next-settings-group-count">7</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="api" data-tone="api" aria-pressed="false" onclick="nextOpenSettingsGroup('api')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">集成与限额</span><span class="next-settings-group-count">3</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="network" data-tone="network" aria-pressed="false" onclick="nextOpenSettingsGroup('network')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">网络与伪装</span><span class="next-settings-group-count">6</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="model" data-tone="model" aria-pressed="false" onclick="nextOpenSettingsGroup('model')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">模型与路由</span><span class="next-settings-group-count">12</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="stability" data-tone="stability" aria-pressed="false" onclick="nextOpenSettingsGroup('stability')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">限流与稳定</span><span class="next-settings-group-count">9</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="kernel" data-tone="stability" aria-pressed="false" onclick="nextOpenSettingsGroup('kernel')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">网关内核</span><span class="next-settings-group-count">1</span></button>
-          <button type="button" class="next-nav-sub-item" data-settings-group="system" data-tone="system" aria-pressed="false" onclick="nextOpenSettingsGroup('system')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">系统与维护</span><span class="next-settings-group-count">7</span></button>
+          <button type="button" class="next-nav-sub-item active" data-settings-group="basic" data-tone="basic" aria-pressed="true" onclick="nextOpenSettingsGroup('basic')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">常规与安全</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="api" data-tone="api" aria-pressed="false" onclick="nextOpenSettingsGroup('api')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">集成与限额</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="network" data-tone="network" aria-pressed="false" onclick="nextOpenSettingsGroup('network')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">网络与伪装</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="model" data-tone="model" aria-pressed="false" onclick="nextOpenSettingsGroup('model')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">模型与路由</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="stability" data-tone="stability" aria-pressed="false" onclick="nextOpenSettingsGroup('stability')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">限流与稳定</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="kernel" data-tone="stability" aria-pressed="false" onclick="nextOpenSettingsGroup('kernel')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">网关内核</span><span class="next-settings-group-count"></span></button>
+          <button type="button" class="next-nav-sub-item" data-settings-group="system" data-tone="system" aria-pressed="false" onclick="nextOpenSettingsGroup('system')"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-nav-sub-label">系统与维护</span><span class="next-settings-group-count"></span></button>
         </div>
         <button type="button" class="next-nav-item" data-next-tab="logs" onclick="nextGo('logs')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
@@ -14919,21 +14918,22 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     <!-- 二级分类胶囊导航 -->
     <div id="settingsCatBar" class="settings-cat-bar">
       <button type="button" class="settings-cat-btn active" data-cat="all" onclick="filterSettingsCategory('all')">全部 <span class="cat-count" data-count-cat="all"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="access" onclick="filterSettingsCategory('access')">🔐 访问与安全 <span class="cat-count" data-count-cat="access"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="models" onclick="filterSettingsCategory('models')">🤖 模型与调度 <span class="cat-count" data-count-cat="models"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="limits" onclick="filterSettingsCategory('limits')">🛡️ 限额与并发 <span class="cat-count" data-count-cat="limits"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="network" onclick="filterSettingsCategory('network')">🌐 出口与网络 <span class="cat-count" data-count-cat="network"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="tasks" onclick="filterSettingsCategory('tasks')">⏰ 自动化 <span class="cat-count" data-count-cat="tasks"></span></button>
-      <button type="button" class="settings-cat-btn" data-cat="system" onclick="filterSettingsCategory('system')">🛠️ 计费与运维 <span class="cat-count" data-count-cat="system"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="basic" onclick="filterSettingsCategory('basic')">🔐 常规与安全 <span class="cat-count" data-count-cat="basic"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="api" onclick="filterSettingsCategory('api')">🔗 集成与限额 <span class="cat-count" data-count-cat="api"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="model" onclick="filterSettingsCategory('model')">🤖 模型与路由 <span class="cat-count" data-count-cat="model"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="stability" onclick="filterSettingsCategory('stability')">🛡️ 限流与稳定 <span class="cat-count" data-count-cat="stability"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="network" onclick="filterSettingsCategory('network')">🌐 网络与伪装 <span class="cat-count" data-count-cat="network"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="kernel" onclick="filterSettingsCategory('kernel')">⚙️ 网关内核 <span class="cat-count" data-count-cat="kernel"></span></button>
+      <button type="button" class="settings-cat-btn" data-cat="system" onclick="filterSettingsCategory('system')">🛠️ 系统与维护 <span class="cat-count" data-count-cat="system"></span></button>
     </div>
     <div class="next-settings-groups" id="nextSettingsGroups">
-      <button type="button" class="next-settings-group active" data-settings-group="basic" data-tone="basic" aria-pressed="true" onclick="nextSettingsGroup('basic', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">常规与安全</span><span class="next-settings-group-count">7</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="api" data-tone="api" aria-pressed="false" onclick="nextSettingsGroup('api', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">集成与限额</span><span class="next-settings-group-count">3</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="network" data-tone="network" aria-pressed="false" onclick="nextSettingsGroup('network', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">网络与伪装</span><span class="next-settings-group-count">6</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="model" data-tone="model" aria-pressed="false" onclick="nextSettingsGroup('model', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">模型与路由</span><span class="next-settings-group-count">12</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="stability" data-tone="stability" aria-pressed="false" onclick="nextSettingsGroup('stability', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">限流与稳定</span><span class="next-settings-group-count">9</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="kernel" data-tone="stability" aria-pressed="false" onclick="nextSettingsGroup('kernel', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">网关内核</span><span class="next-settings-group-count">1</span></button>
-      <button type="button" class="next-settings-group" data-settings-group="system" data-tone="system" aria-pressed="false" onclick="nextSettingsGroup('system', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">系统与维护</span><span class="next-settings-group-count">7</span></button>
+      <button type="button" class="next-settings-group active" data-settings-group="basic" data-tone="basic" aria-pressed="true" onclick="nextSettingsGroup('basic', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">常规与安全</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="api" data-tone="api" aria-pressed="false" onclick="nextSettingsGroup('api', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">集成与限额</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="network" data-tone="network" aria-pressed="false" onclick="nextSettingsGroup('network', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">网络与伪装</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="model" data-tone="model" aria-pressed="false" onclick="nextSettingsGroup('model', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">模型与路由</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="stability" data-tone="stability" aria-pressed="false" onclick="nextSettingsGroup('stability', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">限流与稳定</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="kernel" data-tone="stability" aria-pressed="false" onclick="nextSettingsGroup('kernel', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">网关内核</span><span class="next-settings-group-count"></span></button>
+      <button type="button" class="next-settings-group" data-settings-group="system" data-tone="system" aria-pressed="false" onclick="nextSettingsGroup('system', this)"><span class="next-settings-group-dot" aria-hidden="true"></span><span class="next-settings-group-label">系统与维护</span><span class="next-settings-group-count"></span></button>
     </div>
     <div class="next-settings-head">
       <div class="next-settings-eyebrow">SETTINGS / 当前分组</div>
@@ -14943,7 +14943,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 
     <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，
          增删区块无需同步改动这里。 -->
-    <section data-cat="access" data-settings-group="basic">
+    <section data-cat="basic" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">面板访问密码 <em id="setPwdState"></em></h2>
@@ -14965,7 +14965,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic" data-setting-keywords="ip_blacklist ip 黑名单 cidr 403">
+    <section data-cat="basic" data-settings-group="basic" data-setting-keywords="ip_blacklist ip 黑名单 cidr 403">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">入站 IP 黑名单 <em id="setIpBlacklistState"></em></h2>
@@ -14982,7 +14982,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">
+    <section data-cat="basic" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">界面语言 <em id="setUiLanguageState"></em></h2>
@@ -15007,7 +15007,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">
+    <section data-cat="basic" data-settings-group="basic">
       <div class="tw-section-head tw-block">
         <h2 class="tw-section-title">顶部页签显示 <em id="setPagesState"></em></h2>
         <div class="tw-help">
@@ -15017,7 +15017,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="setPagesList" class="tw-inline-actions"></div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">
+    <section data-cat="basic" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">账号独立成一个页签 <em id="setAccountsSeparateState"></em></h2>
@@ -15035,7 +15035,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-    <section data-cat="access" data-settings-group="basic">
+    <section data-cat="basic" data-settings-group="basic">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">面板窗口限高 <em id="setWinMaxHeightState"></em></h2>
@@ -15054,7 +15054,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-                                        <section data-cat="network" data-settings-group="api">
+                                        <section data-cat="api" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">CodeArts 接入 <em id="setCodeartsState"></em></h2>
@@ -15125,7 +15125,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </div>
     </section>
 
-                                        <section data-cat="network" data-settings-group="api" data-setting-keywords="raccoon 小浣熊 商汤 images checkin">
+                                        <section data-cat="api" data-settings-group="api" data-setting-keywords="raccoon 小浣熊 商汤 images checkin">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">小浣熊 (Raccoon) 接入 <em id="setRaccoonState"></em></h2>
@@ -15258,7 +15258,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <div id="slotDiscover"></div>
     </section>
 
-    <section data-cat="limits" data-settings-group="api">
+    <section data-cat="api" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">账号限额 <em id="setLimitsState"></em></h2>
@@ -15400,7 +15400,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     </section>
 
 
-    <section id="creditGuard" data-cat="limits" data-settings-group="api">
+    <section id="creditGuard" data-cat="api" data-settings-group="api">
       <div class="tw-section-head">
         <div>
           <h2 class="tw-section-title">积分保护</h2>
@@ -15444,7 +15444,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       </ul>
     </section>
 
-      <section data-cat="system" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型价格估算 <em id="setPricingEnabledState"></em></h2>
@@ -15497,7 +15497,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="alias /v1/models">
+      <section data-cat="model" data-settings-group="model" data-setting-keywords="alias /v1/models">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型别名开关 <em id="setModelAliasesEnabledState"></em></h2>
@@ -15515,7 +15515,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="unified_models 统一模型 互备模型表 出口感知 wb_cn wb_intl codearts fallback 回退">
+      <section data-cat="model" data-settings-group="model" data-setting-keywords="unified_models 统一模型 互备模型表 出口感知 wb_cn wb_intl codearts fallback 回退">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">互备模型表（统一模型 / 出口映射） <em id="setUnifiedModelsState"></em></h2>
@@ -15554,7 +15554,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="stats_model_aliases 统计归并 codearts_pricing_estimate CodeArts 估价 请求合并统计 用量">
+      <section data-cat="model" data-settings-group="model" data-setting-keywords="stats_model_aliases 统计归并 codearts_pricing_estimate CodeArts 估价 请求合并统计 用量">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">请求统计归并与 CodeArts 估价 <em id="setUsageModelSettingsState"></em></h2>
@@ -15589,7 +15589,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model" data-setting-keywords="anthropic claude /v1/messages">
+      <section data-cat="model" data-settings-group="model" data-setting-keywords="anthropic claude /v1/messages">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">启用 Anthropic Messages 接口 (Claude) <em id="setAnthropicMessagesState"></em></h2>
@@ -15610,7 +15610,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">思考等级挡位映射 <em id="setReasoningEffortMapState"></em></h2>
@@ -15628,7 +15628,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">按 API Key 过滤模型列表 <em id="setFilterModelsByKeyState"></em></h2>
@@ -15646,7 +15646,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">只列出可用模型 <em id="setModelsOnlyAvailableState"></em></h2>
@@ -15664,7 +15664,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">文本 / 媒体号池隔离 <em id="setPoolSeparationState"></em></h2>
@@ -15757,7 +15757,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="basic">
+      <section data-cat="basic" data-settings-group="basic">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">数据用途声明 <em id="setPrivateDataState"></em></h2>
@@ -15779,7 +15779,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="basic">
+      <section data-cat="basic" data-settings-group="basic">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">出站提示词双向脱敏 <em id="setPromptRedactState"></em></h2>
@@ -16001,7 +16001,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="tasks" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">全局提示词 <em id="setGlobalPromptState"></em></h2>
@@ -16028,7 +16028,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="tasks" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">本地网络工具 <em id="setLocalWebToolsState"></em></h2>
@@ -16049,7 +16049,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="api">
+      <section data-cat="api" data-settings-group="api">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">网页工具网关 <em id="setWebGatewayState"></em></h2>
@@ -16140,7 +16140,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="model">
+      <section data-cat="model" data-settings-group="model">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">剩余用量优先调度 <em id="setRemainingPriorityState"></em></h2>
@@ -16164,7 +16164,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </details>
       </section>
 
-      <section data-cat="network" data-settings-group="model" data-setting-keywords="realm_fallback_chain 互备 跨出口回退 realm fallback key preference pin">
+      <section data-cat="model" data-settings-group="model" data-setting-keywords="realm_fallback_chain 互备 跨出口回退 realm fallback key preference pin">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">跨出口回退（国际版 → 国内版）与互备 <em id="setRealmFallbackState"></em></h2>
@@ -16199,7 +16199,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型额度窗口探针 <em id="setWindowProbeState"></em></h2>
@@ -16223,7 +16223,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </details>
       </section>
 
-      <section data-cat="network" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">出口级瞬时失败退避 <em id="setEgressBackoffState"></em></h2>
@@ -16240,7 +16240,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="models" data-settings-group="stability" data-setting-keywords="model_fallback 6004 降级链 限流映射 fallback">
+      <section data-cat="stability" data-settings-group="stability" data-setting-keywords="model_fallback 6004 降级链 限流映射 fallback">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型 6004 逐级降级链 <em id="setModelFallbackState"></em></h2>
@@ -16295,7 +16295,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">模型额度定时主动查询 <em id="setQuotaScanState"></em></h2>
@@ -16384,7 +16384,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="limits" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">单请求体上限</h2>
@@ -16399,7 +16399,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
           </div>
         </div>
       </section>
-      <section data-cat="limits" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
@@ -16420,7 +16420,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="limits" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">上游正文响应超时 <em id="setBodyTimeoutState"></em></h2>
@@ -16460,7 +16460,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="chatScheduling" data-cat="limits" data-settings-group="stability">
+      <section id="chatScheduling" data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <h2 class="tw-section-title">并发与调度设置 <em id="setAccountConcurrentState" role="status"></em></h2>
           <span class="schedule-status" id="chatLiveStatus">等待实时数据</span>
@@ -16553,7 +16553,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         <div class="tw-help" id="workerInactive" hidden>未运行 Python 经典内核</div>
       </section>
 
-      <section data-cat="models" data-settings-group="stability">
+      <section data-cat="stability" data-settings-group="stability">
         <div class="tw-section-head">
           <div>
             <h2 class="tw-section-title">更稳的会话粘滞键 <span class="help-mark" role="button" tabindex="0" aria-label="功能说明" onclick="toggleHelpDetail('affinityStableKeyHelp', event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHelpDetail('affinityStableKeyHelp', event);}">!</span> <em id="setAffinityStableKeyState"></em></h2>
@@ -16573,7 +16573,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section id="kernelPanel" data-cat="system" data-settings-group="kernel">
+      <section id="kernelPanel" data-cat="kernel" data-settings-group="kernel">
 <!--wb-panel:kernel.html-->
 <button type="button" id="gwReview" class="sec" data-no-i18n hidden>重新打开升级与内核向导</button>
 <!--wb-panel:selftest.html-->
@@ -30099,14 +30099,16 @@ function togglePageNavCollapse(page){
   applyPageNavCollapse(page, collapsed);
 }
 
+const LEGACY_SETTINGS_CAT_MAP = { access: 'basic', models: 'model', limits: 'stability', tasks: 'model' };
 const SETTINGS_CAT_META = {
-  all:     { title: '全部设置',   desc: '面板内所有设置分组，可按分组查看或直接搜索。' },
-  access:  { title: '访问与安全', desc: '面板密码、界面语言、窗口显示与页面可见性。' },
-  models:  { title: '模型与调度', desc: '价格估算、别名、协议适配、模型过滤与调度路由。' },
-  limits:  { title: '限额与并发', desc: '额度探针、退避、暂停保护、超时与并发控制。' },
-  network: { title: '出口与网络', desc: 'TLS、代理槽、出站身份、设备 Token 与桌面兼容头。' },
-  tasks:   { title: '自动化',     desc: '每日签到、活跃任务、随机调度与签到窗口。' },
-  system:  { title: '计费与运维', desc: '用量聚合、日志、时区、更新与运行信息。' }
+  all:       { title: '全部设置',   desc: '面板内所有设置分组，可按分组查看或直接搜索。' },
+  basic:     { title: '常规与安全', desc: '面板访问、界面语言、窗口显示与数据用途声明。' },
+  api:       { title: '集成与限额', desc: 'CodeArts、账号限额、代理槽与网页工具网关。' },
+  model:     { title: '模型与路由', desc: '价格估算、别名、协议适配、模型过滤与调度路由。' },
+  stability: { title: '限流与稳定', desc: '额度探针、退避、暂停保护、超时与并发控制。' },
+  network:   { title: '网络与伪装', desc: 'TLS、代理槽、出站身份、设备 Token 与桌面兼容头。' },
+  kernel:    { title: '网关内核',   desc: '切换内核，查看进程、请求去向与结算状态。' },
+  system:    { title: '系统与维护', desc: '用量聚合、日志、时区、更新与运行信息。' }
 };
 let CURRENT_SETTINGS_CAT = 'all';
 
@@ -30126,6 +30128,8 @@ function refreshSettingsCategoryCounts(){
 }
 
 function filterSettingsCategory(cat){
+  cat = LEGACY_SETTINGS_CAT_MAP[cat] || cat;
+  if(!SETTINGS_CAT_META[cat]) cat = 'all';
 
   CURRENT_SETTINGS_CAT = cat || 'all';
   try { localStorage.setItem('WB_SETTINGS_CAT', CURRENT_SETTINGS_CAT); } catch(e){}
@@ -43558,7 +43562,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var groups = document.getElementById('nextSettingsGroups');
     var navHead = document.createElement('div');
     navHead.className = 'next-srail-head';
-    navHead.innerHTML = '<span>设置导航</span><small>7 个分组 · 43 项</small>';
+    navHead.innerHTML = '<span>设置导航</span><small data-settings-summary data-no-i18n></small>';
 
     shell = document.createElement('div');
     shell.className = 'next-settings-shell';
@@ -43717,6 +43721,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     addDailyActivityLink();
   }
 
+  window.wbSyncSettingsCounts = updateCounts;
+
   function updateCounts(){
     var sections = getSections();
     var counts = {};
@@ -43737,6 +43743,16 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       setTextOnce(count, String(counts[key] || 0));
       var label = button.querySelector('.next-settings-group-label, .next-nav-sub-label');
       if(label && GROUPS[key]) setTextOnce(label, GROUPS[key].title);
+    }
+    var total = 0;
+    for(var gk in counts){ if(Object.prototype.hasOwnProperty.call(counts, gk)) total += counts[gk]; }
+    var summary = document.querySelector('.next-srail-head [data-settings-summary]');
+    if(summary){
+      var lang = (document.documentElement && document.documentElement.getAttribute('data-lang')) || 'zh';
+      var ngroups = Object.keys(GROUPS).length;
+      setTextOnce(summary, lang === 'en'
+        ? (ngroups + ' groups · ' + total + ' settings')
+        : (lang === 'zh-Hant' ? (ngroups + ' 個群組 · ' + total + ' 項') : (ngroups + ' 个分组 · ' + total + ' 项')));
     }
   }
 
