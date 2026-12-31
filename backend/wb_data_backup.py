@@ -126,7 +126,7 @@ def _skip(group, parts):
         return True
     if any(part.casefold() == CONTROL or part.endswith((".tmp", ".lock")) for part in parts):
         return True
-    if group == "accounts" and first in (".wb-device-tokens.state", ".wb-refresh-journal.json"):
+    if group == "accounts" and first in (".wb-device-tokens.state", ".wb-refresh-journal.json", ".wb-web-sessions.json"):
         return True
     if group == "usage":
         return (first.startswith("ledger.sqlite3-") or first.startswith("usage.sqlite3") or first == "usage.jsonl.bak-pre-sqlite.zip"

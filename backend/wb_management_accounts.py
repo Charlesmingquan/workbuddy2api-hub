@@ -71,6 +71,8 @@ def accounts(app, handler, path, payload):
         return handler._route_accounts_daily_chat_web(payload)
     if path == "/accounts/login/start":
         return handler._route_accounts_login_start(payload)
+    if path == "/accounts/login/device/start":
+        return handler._route_accounts_login_device_start(payload)
     if path == "/accounts/login/cancel":
         return handler._route_accounts_login_cancel(payload)
     if path == "/accounts/import/desktop":
@@ -81,6 +83,12 @@ def accounts(app, handler, path, payload):
         return handler._route_accounts_sync_profile(payload)
     if path == "/accounts/session-probe":
         return handler._route_accounts_session_probe(payload)
+    if path == "/accounts/validate":
+        return handler._route_accounts_validate(payload)
+    if path == "/accounts/web-session/login":
+        return handler._route_accounts_web_session_login(payload)
+    if path == "/accounts/web-session/validate":
+        return handler._route_accounts_web_session_validate(payload)
     if path == "/accounts/test":
         return handler._route_accounts_test(payload)
     if path == "/accounts/set":
@@ -462,6 +470,41 @@ def accounts_login_start(app, handler, payload):
     return handler._json(200, started)
 
 
+def accounts_login_device_start(app, handler, payload):
+    """Start device-code login (/v2/plugin/device/auth/code)."""
+    platform = payload.get("platform") or "CLI"
+    target_realm = payload.get("realm") or app.CURRENT_REALM
+    slot_id = payload.get("proxySlot")
+    if slot_id is not None and not isinstance(slot_id, str):
+        return handler._error(400, "proxySlot must be a string", "invalid_request_error")
+    product = payload.get("product")
+    if product is not None:
+        if not isinstance(product, str):
+            return handler._error(400, "product must be a string", "invalid_request_error")
+        product = product.strip().lower()
+        if product and product not in wb_identity.VALID_PRODUCTS:
+            return handler._error(
+                400, "product must be 'workbuddy', 'vscode', or 'cli'",
+                "invalid_request_error")
+    try:
+        started = app.POOL.start_device_login(
+            realm=target_realm, platform=platform, proxy_slot=slot_id,
+            product=product or None,
+        )
+    except wb_accounts.LoginProxySlotError as exc:
+        return handler._error(400, str(exc), "invalid_request_error")
+    except wb_accounts.TLSVerifyError as exc:
+        return handler._error(502, str(exc))
+    except Exception as exc:
+        return handler._error(502, "could not start device login: %s" % exc)
+    exit_label = app.egress_exit(started.get("proxy")) if started.get("proxy") else ""
+    started = dict(started, proxy=exit_label)
+    app.log("device-code login started (realm=%s, platform=%s, state=%s, proxy=%s)"
+            % (target_realm, platform, str(started.get("state") or "")[:8],
+               exit_label or "direct"))
+    return handler._json(200, started)
+
+
 def accounts_login_cancel(app, handler, payload):
     state = payload.get("state") or ""
     return handler._json(200, {"cancelled": app.POOL.cancel_login(state)})
@@ -692,6 +735,104 @@ def _account_probe(app):
     if getattr(control, "independent", False):
         return control.probe_account
     return app.probe_account
+
+
+
+
+def accounts_validate(app, payload):
+    """Validate accounts against upstream account-info endpoints.
+
+    ``mode=account`` (default) calls /v2/plugin/account for each target and
+    checks uid equality; ``mode=accounts`` calls /v2/plugin/accounts and
+    checks the account appears in the list.
+    """
+    mode = str(payload.get("mode") or "account").strip().lower()
+    uid = payload.get("uid")
+    uids = payload.get("uids")
+    realm = str(payload.get("realm") or "").strip().lower()
+    group = str(payload.get("group") or "").strip()
+    if "uids" in payload and not isinstance(uids, list):
+        raise AccountRequestError(400, "uids must be a list", "invalid_request_error")
+    if uid:
+        targets = [app.POOL.get(uid)]
+    elif isinstance(uids, list):
+        targets = [app.POOL.get(u) for u in dict.fromkeys(str(x) for x in uids if x)]
+    else:
+        targets = [a for a in app.POOL.accounts
+                   if (not realm or a.realm == realm)
+                   and (not group or a.group == group)]
+    results = []
+    for acct in targets:
+        if acct is None:
+            continue
+        if mode == "accounts":
+            row = acct.validate_upstream_accounts()
+        elif mode == "web":
+            row = acct.web_session_validate()
+        else:
+            row = acct.validate_upstream_account()
+        row = dict(row)
+        row["uid"] = acct.uid
+        row["nickname"] = row.get("nickname") or acct.nickname
+        row["realm"] = acct.realm
+        results.append(row)
+    if mode == "web":
+        matched = sum(1 for row in results if row.get("ok"))
+        ok_all = bool(results) and all(row.get("ok") for row in results)
+    else:
+        matched = sum(1 for row in results
+                      if row.get("matches") or row.get("present"))
+        ok_all = bool(results) and all(
+            row.get("ok") and (row.get("matches") or row.get("present"))
+            for row in results)
+    return {
+        "ok": ok_all,
+        "mode": mode,
+        "checked": len(results),
+        "matched": matched,
+        "results": results,
+    }
+
+def _web_session_targets(app, payload):
+    uid = payload.get("uid")
+    uids = payload.get("uids")
+    realm = str(payload.get("realm") or "").strip().lower()
+    group = str(payload.get("group") or "").strip()
+    if "uids" in payload and not isinstance(uids, list):
+        raise AccountRequestError(400, "uids must be a list", "invalid_request_error")
+    if uid:
+        return [app.POOL.get(uid)]
+    if isinstance(uids, list):
+        return [app.POOL.get(u) for u in dict.fromkeys(str(x) for x in uids if x)]
+    return [a for a in app.POOL.accounts
+            if (not realm or a.realm == realm)
+            and (not group or a.group == group)]
+
+
+def accounts_web_session_login(app, payload):
+    targets = _web_session_targets(app, payload)
+    results = []
+    for acct in targets:
+        if acct is None:
+            continue
+        row = acct.web_session_login()
+        row["uid"] = acct.uid
+        results.append(row)
+    return {"ok": bool(results) and all(r.get("ok") for r in results),
+            "checked": len(results), "results": results}
+
+
+def accounts_web_session_validate(app, payload):
+    targets = _web_session_targets(app, payload)
+    results = []
+    for acct in targets:
+        if acct is None:
+            continue
+        row = acct.web_session_validate()
+        row["uid"] = acct.uid
+        results.append(row)
+    return {"ok": bool(results) and all(r.get("ok") for r in results),
+            "checked": len(results), "results": results}
 
 
 def accounts_test(app, handler, payload):

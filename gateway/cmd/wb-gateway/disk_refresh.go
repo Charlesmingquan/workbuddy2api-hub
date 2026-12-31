@@ -36,6 +36,7 @@ type refreshAccount struct {
 	APIKey, AccountBanned, RefreshRevoked             bool
 	Enabled                                           *bool
 	ExpiresAt                                         json.RawMessage
+	RefreshExpiresAt                                  json.RawMessage
 	Proxy, ProxySlot                                  string
 }
 
@@ -149,7 +150,7 @@ func diskRefreshOptionsWith(ctx context.Context, dir, uid string, tr http.RoundT
 	// encoding/json also accepts case-insensitive field names. Do not write a
 	// second spelling of an existing field into an otherwise valid document.
 	for k := range doc {
-		for _, field := range []string{"uid", "realm", "accessToken", "refreshToken", "expiresAt", "refreshRevoked", "lastAuthError", "lastAuthErrorAt", "tokenExpired", "authFailed401", "proxy", "proxySlot"} {
+		for _, field := range []string{"uid", "realm", "accessToken", "refreshToken", "expiresAt", "refreshExpiresAt", "refreshRevoked", "lastAuthError", "lastAuthErrorAt", "tokenExpired", "authFailed401", "proxy", "proxySlot"} {
 			if strings.EqualFold(k, field) && k != field {
 				return errRefreshAccount
 			}
@@ -217,6 +218,12 @@ func diskRefreshOptionsWith(ctx context.Context, dir, uid string, tr http.RoundT
 	if !current() {
 		return errRefreshChanged
 	}
+	// A local refresh token expiry is a definitive credential fact: never send
+	// it upstream just to earn a 12153 revocation. The operator must re-login,
+	// exactly like the Python kernel's refresh pre-check.
+	if rexp := localEpoch(a.RefreshExpiresAt); rexp > 0 && rexp <= time.Now().Unix() {
+		return errRefreshAccount
+	}
 	upCfg := readDiskUpstreamDeviceConfig(dir)
 	if diskLinuxCNClient(upCfg, a.Realm, a.Product) {
 		a.ClientPlatform = "linux"
@@ -227,7 +234,8 @@ func diskRefreshOptionsWith(ctx context.Context, dir, uid string, tr http.RoundT
 		a.DeviceToken = ""
 	}
 	a.Device = ""
-	access, refresh, expires, exchangeErr := exchangeRefresh(ctx, a, proxy, tr)
+	exchanged, exchangeErr := exchangeRefreshFull(ctx, a, proxy, tr)
+	access, refresh, expires := exchanged.AccessToken, exchanged.RefreshToken, exchanged.ExpiresAt
 	if revoked, ok := exchangeErr.(refreshRevocation); ok {
 		doc["refreshRevoked"] = json.RawMessage("true")
 		doc["tokenExpired"] = json.RawMessage("true")
@@ -243,6 +251,9 @@ func diskRefreshOptionsWith(ctx context.Context, dir, uid string, tr http.RoundT
 			doc["refreshToken"], _ = json.Marshal(refresh)
 		}
 		doc["expiresAt"], _ = json.Marshal(expires)
+		if exchanged.RefreshExpiresAt > 0 {
+			doc["refreshExpiresAt"], _ = json.Marshal(exchanged.RefreshExpiresAt)
+		}
 		doc["refreshRevoked"] = json.RawMessage("false")
 		doc["lastAuthError"] = json.RawMessage(`""`)
 		doc["lastAuthErrorAt"] = json.RawMessage("0")

@@ -247,6 +247,102 @@ def web_origin_for(realm):
     return WEB_ORIGIN_CN if str(realm or "").lower() == "cn" else WEB_ORIGIN
 
 
+def _plugin_account_dict(payload):
+    """Best-effort unwrap of /v2/plugin/account response shapes."""
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data")
+    if isinstance(data, dict):
+        for key in ("account", "user", "profile", "userInfo", "accountInfo"):
+            nested = data.get(key)
+            if isinstance(nested, dict):
+                return nested
+        return data
+    if isinstance(payload.get("account"), dict):
+        return payload["account"]
+    return payload
+
+
+def _plugin_account_view(info):
+    """Only identity fields; never expose credentials or unrelated PII."""
+    if not isinstance(info, dict):
+        return {}
+    def pick(*keys):
+        for key in keys:
+            value = info.get(key)
+            if isinstance(value, (str, int, float)) and str(value).strip():
+                return str(value).strip()
+        return ""
+    return {
+        "uid": pick("uid", "userId", "user_id", "accountUid", "account_uid"),
+        "nickname": pick("nickname", "nickName", "name", "displayName"),
+        "enterpriseId": pick("enterpriseId", "enterprise_id", "tenantId"),
+        "departmentFullName": pick("departmentFullName", "department", "departmentName"),
+        "oneidAccountId": pick("oneidAccountId", "oneid_account_id"),
+        "idp": pick("idp", "idpName"),
+    }
+
+
+def fetch_upstream_account(account, timeout=15):
+    """Query /v2/plugin/account and validate its uid against the local account."""
+    cfg = get_realm_config(getattr(account, "realm", "cn"))
+    headers = dict(account.headers(purpose="billing"))
+    payload = http_json(
+        cfg["chat_upstream"] + PLUGIN_ACCOUNT_PATH,
+        method="GET", headers=headers, timeout=timeout, retries=1,
+        proxy=getattr(account, "proxy", ""),
+    )
+    code = payload.get("code") if isinstance(payload, dict) else None
+    info = _plugin_account_view(_plugin_account_dict(payload))
+    upstream_uid = info.get("uid") or ""
+    ok = code in (0, None, "0")
+    return {
+        "ok": bool(ok and upstream_uid),
+        "uid": getattr(account, "uid", ""),
+        "upstreamUid": upstream_uid,
+        "matches": bool(upstream_uid and upstream_uid == getattr(account, "uid", "")),
+        "nickname": info.get("nickname") or "",
+        "enterpriseId": info.get("enterpriseId") or "",
+        "departmentFullName": info.get("departmentFullName") or "",
+        "oneidAccountId": info.get("oneidAccountId") or "",
+        "idp": info.get("idp") or "",
+        "error": "" if ok else "upstream code %s: %s" % (code, payload.get("msg") if isinstance(payload, dict) else ""),
+    }
+
+
+def fetch_upstream_accounts(account, timeout=15):
+    """Query /v2/plugin/accounts and return sanitized identity rows."""
+    cfg = get_realm_config(getattr(account, "realm", "cn"))
+    headers = dict(account.headers(purpose="billing"))
+    payload = http_json(
+        cfg["chat_upstream"] + PLUGIN_ACCOUNTS_PATH,
+        method="GET", headers=headers, timeout=timeout, retries=1,
+        proxy=getattr(account, "proxy", ""),
+    )
+    data = payload.get("data") if isinstance(payload, dict) else None
+    rows = []
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        for key in ("accounts", "list", "items", "rows"):
+            if isinstance(data.get(key), list):
+                rows = data[key]
+                break
+    elif isinstance(payload, dict) and isinstance(payload.get("accounts"), list):
+        rows = payload["accounts"]
+    out = []
+    for row in rows:
+        view = _plugin_account_view(_plugin_account_dict(row) if isinstance(row, dict) else {})
+        if view.get("uid") or view.get("nickname"):
+            out.append(view)
+    return {
+        "ok": bool(payload.get("code") in (0, None, "0") if isinstance(payload, dict) else False),
+        "uid": getattr(account, "uid", ""),
+        "accounts": out,
+        "present": any(row.get("uid") == getattr(account, "uid", "") for row in out),
+    }
+
+
 def fetch_account_profile(account, timeout=15):
     """Web-console account profile -> (uid, nickname), nothing else.
 
@@ -494,9 +590,12 @@ REALM_CONFIGS = {
 }
 
 AUTH_STATE_PATH = "/v2/plugin/auth/state"
+DEVICE_AUTH_CODE_PATH = "/v2/plugin/device/auth/code"
 AUTH_TOKEN_PATH = "/v2/plugin/auth/token"
 LOGIN_ACCOUNT_PATH = "/v2/plugin/login/account"
 REFRESH_PATH = "/v2/plugin/auth/token/refresh"
+PLUGIN_ACCOUNT_PATH = "/v2/plugin/account"
+PLUGIN_ACCOUNTS_PATH = "/v2/plugin/accounts"
 AUTH_SESSIONS_REPORT_PATH = "/v2/plugin/auth/sessions/report"
 AUTH_SESSIONS_HEARTBEAT_PATH = "/v2/plugin/auth/sessions/heartbeat"
 SESSION_HEARTBEAT_MIN_SERVER_SEC = 10
@@ -2104,6 +2203,12 @@ class Account(object):
         self.enterprise_id = str(data.get("enterpriseId") or "")
         self.access_token = token
         self.refresh_token = str(data.get("refreshToken") or "")
+        # Refresh token 自己的过期时间（秒）。上游在登录/续期响应里可能给
+        # refreshExpiresAt / refresh_expires_at（毫秒或秒）。保存它以后，
+        # 续期前就能知道 refresh token 已过期，不必等上游回 12153。
+        self.refresh_expires_at = normalize_epoch(
+            data.get("refreshExpiresAt") or data.get("refresh_expires_at")
+        ) or 0
         self.device_token = str(
             data.get("deviceToken") or data.get("device_token") or ""
         ).strip()
@@ -2431,6 +2536,7 @@ class Account(object):
             "accessToken": self.access_token,
             "refreshToken": self.refresh_token,
             "expiresAt": self.expires_at,
+            "refreshExpiresAt": self.refresh_expires_at,
             "addedAt": self.added_at,
             "source": self.source,
             # 静态 API Key 账号：面板据此渲染「API Key」标签并隐藏签到/任务，
@@ -2590,8 +2696,12 @@ class Account(object):
             self._throttle_snapshot(now)
         with self._throttle_lock:
             balance_until = float(self.balance_until or 0.0)
+        refresh_expired = bool(
+            (not self.is_api_key) and self.refresh_expires_at
+            and self.refresh_expires_at <= now
+        )
         is_non_renewable = (not self.is_api_key) and (
-            not self.refresh_token or bool(self.refresh_revoked)
+            not self.refresh_token or bool(self.refresh_revoked) or refresh_expired
         )
         access_token_left_seconds = (
             None if (self.is_api_key or not exp) else max(0, int(exp - now))
@@ -2617,6 +2727,8 @@ class Account(object):
             "proxySlot": self.proxy_slot,
             "proxy": self.proxy,
             "expiresAt": exp,
+            "refreshExpiresAt": self.refresh_expires_at,
+            "refreshExpired": refresh_expired,
             "expiresIn": "expired" if is_token_expired else (_human_delta(exp - time.time()) if exp else None),
             "accessTokenLeftSeconds": access_token_left_seconds,
             "tokenExpired": is_token_expired,
@@ -2987,6 +3099,32 @@ class Account(object):
         return {"ok": True, "used": data.get("credit"),
                 "limit": data.get("limitNum"),
                 "cycle_end": data.get("cycleEndTime")}
+
+    def validate_upstream_account(self, timeout=15):
+        """Upstream account-info validation (/v2/plugin/account)."""
+        try:
+            return fetch_upstream_account(self, timeout=timeout)
+        except Exception as exc:
+            return {"ok": False, "uid": self.uid, "upstreamUid": "",
+                    "matches": False, "error": str(exc)[:200]}
+
+    def validate_upstream_accounts(self, timeout=15):
+        """Upstream account-list validation (/v2/plugin/accounts)."""
+        try:
+            return fetch_upstream_accounts(self, timeout=timeout)
+        except Exception as exc:
+            return {"ok": False, "uid": self.uid, "accounts": [], "present": False,
+                    "error": str(exc)[:200]}
+
+    def web_session_login(self, timeout=15):
+        """Fetch and store the web-console session cookie for this account."""
+        import wb_web_session
+        return wb_web_session.refresh_web_session(self, timeout=timeout)
+
+    def web_session_validate(self, timeout=15):
+        """Validate the stored web-console session cookie."""
+        import wb_web_session
+        return wb_web_session.validate_web_session(self, timeout=timeout)
 
     @property
     def refresh_revocation_confirmed(self):
@@ -4127,6 +4265,20 @@ class Account(object):
             self.token_expired = True
             self._set_last_error("no refresh token; sign in again")
             return False
+        if self.refresh_expires_at and self.refresh_expires_at <= time.time():
+            # 不再把已经过期的 refresh token 送给上游（那只会拿到 12153 并
+            # 污染 lastAuthError）；本地直接判定需要重新登录。
+            self.last_auth_error = "refresh token expired; sign in again"
+            self.last_auth_error_at = time.time()
+            if not self.expires_at or self.expires_at <= time.time():
+                self.token_expired = True
+            self._set_last_error("refresh token expired; sign in again")
+            if self.path and os.path.isdir(os.path.dirname(self.path)):
+                try:
+                    self.save(os.path.dirname(self.path))
+                except Exception:
+                    pass
+            return False
         if self._uncertain_refresh:
             if self._uncertain_refresh == self._refresh_digest():
                 self._set_last_error(self.last_auth_error)
@@ -4264,6 +4416,11 @@ class Account(object):
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
+        new_refresh_exp = normalize_epoch(
+            data.get("refreshExpiresAt") or data.get("refresh_expires_at")
+        )
+        if new_refresh_exp:
+            self.refresh_expires_at = new_refresh_exp
         self.refresh_revoked = False
         self.refresh_identity_mismatch = False
         self.heartbeat_stopped = False
@@ -8460,6 +8617,104 @@ class AccountPool(object):
                 started["reloginUid"] = relogin_out[0]
         return started
 
+    def start_device_login(self, realm="cn", platform="CLI", proxy_slot=None,
+                           product=None, warmup_minutes=None, relogin_uid=None,
+                           force=False):
+        """Device-code login: /v2/plugin/device/auth/code.
+
+        Returns a device code + browser URL; polling reuses poll_login(state)
+        against /v2/plugin/auth/token?state=<deviceCode> (the same state
+        exchange the browser login uses).
+        """
+        _check_login_rate_limit(relogin_uid, force=bool(force))
+        clean_product = ""
+        if product is not None:
+            raw_prod = str(product).strip().lower()
+            if raw_prod and raw_prod not in wb_identity.VALID_PRODUCTS:
+                raise ValueError("product must be 'workbuddy', 'vscode', or 'cli'")
+            clean_product = raw_prod
+        cap_token = []
+        relogin_out = []
+        slot_id, proxy_url = self._login_proxy(
+            proxy_slot, (), slot_counts=None, cap_token=cap_token,
+            relogin_uid=relogin_uid, realm=realm, relogin_out=relogin_out,
+        )
+        try:
+            cfg = get_realm_config(realm)
+            pool_dir = getattr(self, "dir", "")
+            url = cfg["chat_upstream"] + DEVICE_AUTH_CODE_PATH
+            headers = {
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/plain, */*",
+                "X-Requested-With": "XMLHttpRequest",
+                "User-Agent": cfg["billing_ua"],
+                "Origin": cfg["origin"],
+                "Referer": cfg["origin"] + "/",
+            }
+            login_device_token = self._login_device_token(realm)
+            if login_device_token:
+                headers["X-Device-Token"] = login_device_token
+            try:
+                heartbeat_on = bool(pool_dir and wb_settings.session_heartbeat_config(
+                    pool_dir).get("enabled"))
+            except Exception:
+                heartbeat_on = False
+            login_device_id = ""
+            if realm == "cn" and heartbeat_on:
+                login_device_id = str(uuid.uuid4())
+                headers.update(device_report_headers(login_device_id))
+            payload = http_json(
+                url, data=json.dumps({"platform": platform}).encode("utf-8"),
+                method="POST", headers=headers, timeout=30, retries=2,
+                log=self.log, proxy=proxy_url,
+            )
+        finally:
+            if cap_token:
+                with self._lock:
+                    cap_res = getattr(self, "_login_slot_cap_reserved", None)
+                    if isinstance(cap_res, dict):
+                        for sid in cap_token:
+                            left = cap_res.get(sid, 0) - 1
+                            if left > 0:
+                                cap_res[sid] = left
+                            else:
+                                cap_res.pop(sid, None)
+        data = payload.get("data") if isinstance(payload, dict) else {}
+        if not isinstance(data, dict):
+            data = {}
+        device_code = str(
+            data.get("deviceCode") or data.get("device_code")
+            or data.get("code") or data.get("state") or ""
+        ).strip()
+        auth_url = str(
+            data.get("authUrl") or data.get("auth_url")
+            or data.get("verificationUri") or data.get("verification_uri")
+            or data.get("loginUrl") or data.get("url") or ""
+        ).strip()
+        if not device_code:
+            raise RuntimeError("device/auth/code returned no deviceCode: %s" % payload)
+        if not auth_url:
+            auth_url = "%s/console/client-login?deviceCode=%s" % (
+                cfg["origin"], urllib.parse.quote(device_code))
+        with self._lock:
+            self.logins[device_code] = {
+                "created": time.time(), "platform": platform,
+                "realm": realm, "proxy_slot": slot_id, "proxy": proxy_url,
+                "auto_slot": str(proxy_slot or "").strip() == LOGIN_SLOT_AUTO,
+                "device_token": login_device_token,
+                "device_id": login_device_id,
+                "mode": "device", "device_code": device_code,
+            }
+            if clean_product:
+                self.logins[device_code]["product"] = clean_product
+        _record_login_attempt(relogin_uid)
+        return {
+            "state": device_code, "deviceCode": device_code,
+            "authUrl": auth_url, "realm": realm, "platform": platform,
+            "mode": "device", "proxySlot": slot_id, "proxy": proxy_url,
+            "product": clean_product or None,
+        }
+
     def _login_device_token(self, realm):
         """Resolve X-Device-Token for OAuth login endpoints (auth/state, auth/token)."""
         pool_dir = getattr(self, "dir", "")
@@ -8681,6 +8936,9 @@ class AccountPool(object):
                 "accessToken": token,
                 "refreshToken": data.get("refreshToken") or "",
                 "expiresAt": normalize_epoch(data.get("expiresAt")) or jwt_exp(token),
+                "refreshExpiresAt": normalize_epoch(
+                    data.get("refreshExpiresAt") or data.get("refresh_expires_at")
+                ) or 0,
                 "source": "oauth",
                 "enabled": True,
                 # Only the slot id is stored; copying its URL into the legacy
@@ -8785,6 +9043,9 @@ class AccountPool(object):
             "accessToken": token,
             "refreshToken": desktop_refresh_token(auth, key),
             "expiresAt": normalize_epoch(auth.get("expiresAt")) or jwt_exp(token),
+            "refreshExpiresAt": normalize_epoch(
+                auth.get("refreshExpiresAt") or auth.get("refresh_expires_at")
+            ) or 0,
             "source": source,
             "enabled": True,
         })
@@ -8900,15 +9161,45 @@ def active_client_uid():
             return uid
     return ""
 
+def _desktop_credential_realm(name):
+    """文件名 -> realm。兼容 current 与 workbuddy-desktop.<suffix>.info 备份。"""
+    low = str(name or "").lower()
+    if not low.endswith(".info"):
+        return ""
+    if "workbuddy-desktop-ai" in low or "workbuddy-desktop.ai" in low:
+        return "intl"
+    if low.startswith("workbuddy-desktop") or low.startswith("codebuddy-desktop"):
+        return "cn"
+    return ""
+
+
 def desktop_credential_candidates():
+    """All local desktop credential files, oldest first.
+
+    The official desktop client keeps a primary file plus rotating backups
+    (`workbuddy-desktop.<suffix>.info`).  Reading only the fixed name misses
+    a fresher backup; sorting by mtime lets the import loop apply older files
+    first and the newest one last (so the freshest token wins on add/overwrite).
+    """
     out = []
     for base in desktop_auth_dirs():
-        if not os.path.isdir(base): continue
-        for name, realm in (("workbuddy-desktop-ai.info", "intl"),
-                            ("workbuddy-desktop.info", "cn")):
+        if not os.path.isdir(base):
+            continue
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            continue
+        for name in names:
+            realm = _desktop_credential_realm(name)
+            if not realm:
+                continue
             path = os.path.join(base, name)
             if os.path.isfile(path) and (path, realm) not in out:
                 out.append((path, realm))
+    try:
+        out.sort(key=lambda item: os.path.getmtime(item[0]))
+    except OSError:
+        pass
     return out
 
 
@@ -9130,6 +9421,7 @@ def normalise_import_row(row, realm=None):
             "accessToken": row.get("access_token"),
             "refreshToken": row.get("refresh_token"),
             "expiresAt": row.get("expires_at"),
+            "refreshExpiresAt": row.get("refresh_expires_at"),
             "note": row.get("note") or "",
             "group": row.get("group") or "",
             "source": "cockpit",
@@ -9208,6 +9500,9 @@ def normalise_import_row(row, realm=None):
         "deviceToken": str(pick("deviceToken") or pick("device_token") or "").strip(),
         "expiresAt": (0 if api_key
                       else normalize_epoch(pick("expiresAt")) or jwt_exp(token)),
+        "refreshExpiresAt": normalize_epoch(
+            pick("refreshExpiresAt") or pick("refresh_expires_at")
+        ) or 0,
         "source": str(pick("source") or (SOURCE_API_KEY if api_key else "import")),
         # Drop imported proxy bindings; overwrite preserves the local binding in AccountPool.add().
         "proxySlot": "",

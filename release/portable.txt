@@ -221,6 +221,7 @@ wb_watermark.py
 wb_webagent.py
 wb_webprompts.py
 wb_webtools.py
+wb_web_session.py
 wb_window_probe.py
 wb_subbridge.py
 

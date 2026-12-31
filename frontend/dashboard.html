@@ -14353,6 +14353,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
     <button class="sec" onclick="fetchCredits(this)" title="有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新积分</button>
     <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新上游访问凭证（相当于对每个账号点一次「刷新凭证」）；有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新凭证</button>
     <button class="sec" onclick="testAccounts(this)" title="逐个真发一条最小请求，并同时检查本机到上游的网络：能分清「账号坏了」和「本机断网了」，测试通过还会清掉该账号的熔断/降权计数；有勾选时只测勾选的账号，没有勾选时测当前筛选结果的全部账号">测试</button>
+    <button class="sec" onclick="validateAccounts(this)" title="调用上游 /v2/plugin/account 校验账号身份（只读，不发对话请求）">上游校验</button>
     <!-- 批量操作默认展开，仍可点击收起。 -->
     <button class="sec tb-more-toggle" id="btnAcctMore" aria-expanded="true"
             aria-controls="acctAdvancedTools" onclick="toggleAcctAdvanced(this)"
@@ -25875,8 +25876,9 @@ function accountRow(a){
   const todayUsage = (typeof USAGE_TODAY_BY_ACCOUNT === 'object' && USAGE_TODAY_BY_ACCOUNT && USAGE_TODAY_BY_ACCOUNT[a.uid]) || {};
   const revoked = hasConfirmedRevocation(a);
   const refreshHint = revoked ? SESSION_REVOKED_HINT
+    : !a.apiKey && a.refreshExpired ? 'Refresh Token 已过期，请重新登录授权。'
     : !a.apiKey && a.refreshRevoked ? '凭证续期失败（invalid_grant），请重新授权。' : '';
-  const isTokenBad = revoked || !!(a.tokenExpired || a.expiresIn === 'expired');
+  const isTokenBad = revoked || !!(a.tokenExpired || a.refreshExpired || a.expiresIn === 'expired');
   const guardBadge = creditGuardBadge(a);
   const held = Number(a.creditHeld);
   const credUsable = isAcctCredentialed(a);
@@ -27928,6 +27930,22 @@ async function testAccounts(btn){
     if(body) body.innerHTML = '<p class="hint" style="color:var(--warn)">测试请求失败: ' + esc(e.message) + '</p>';
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = '测试'; }
+  }
+}
+
+async function validateAccounts(btn){
+  const scope = acctScopeUids();
+  if(!scope.uids.length){ toast('当前没有可校验的账号。', 'warn'); return; }
+  if(btn) btn.disabled = true;
+  try{
+    const r = await postJSON('/accounts/validate', {uids: scope.uids});
+    const checked = Number(r.checked || 0), matched = Number(r.matched || 0);
+    if(r.ok) toast('上游校验通过 ' + matched + '/' + checked, 'ok');
+    else toast('上游校验: ' + matched + '/' + checked + ' 匹配', 'warn');
+  }catch(e){
+    toast('上游校验失败: ' + e.message, 'bad');
+  }finally{
+    if(btn) btn.disabled = false;
   }
 }
 

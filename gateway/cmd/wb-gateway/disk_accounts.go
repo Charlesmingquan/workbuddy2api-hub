@@ -29,9 +29,9 @@ type diskAccountOptions struct {
 	Identity struct {
 		Private string `json:"private_data"`
 	}
-	IdentityVersions   map[string]string            `json:"identity_versions"`
-	Upstream           diskUpstreamDeviceConfig     `json:"upstream"`
-	AccountsDir        string                       `json:"-"`
+	IdentityVersions   map[string]string        `json:"identity_versions"`
+	Upstream           diskUpstreamDeviceConfig `json:"upstream"`
+	AccountsDir        string                   `json:"-"`
 	Limits             map[string]map[string]*float64
 	Reserve            float64 `json:"reserve_credits"`
 	ExpiringTodayFirst bool    `json:"expiring_today_first"`
@@ -42,6 +42,7 @@ type diskAccountDetails struct {
 	RefreshToken, Source                                    string
 	APIKey, AuthFailed401                                   bool
 	RefreshRevoked                                          bool
+	RefreshExpiresAt                                        json.RawMessage
 	Priority                                                int
 	WarmupUntil                                             float64 `json:"warmupUntil"`
 	Models, AllowedModels                                   []string
@@ -198,7 +199,11 @@ func diskAccounts(dir string, settings []byte, p *deepPolicy) error {
 		}
 		// Renewal is independent of admission, including cold starts where
 		// every usable OAuth account has already expired.
-		if !staticKey(doc.AccessToken) && !info.APIKey && info.Source != "api-key" && info.Source != "api_key" && strings.TrimSpace(info.RefreshToken) != "" && !info.RefreshRevoked && !doc.AccountBanned && !doc.Capped {
+		refreshExpired := false
+		if rexp := localEpoch(info.RefreshExpiresAt); rexp > 0 && rexp <= time.Now().Unix() {
+			refreshExpired = true
+		}
+		if !staticKey(doc.AccessToken) && !info.APIKey && info.Source != "api-key" && info.Source != "api_key" && strings.TrimSpace(info.RefreshToken) != "" && !info.RefreshRevoked && !refreshExpired && !doc.AccountBanned && !doc.Capped {
 			exp := localEpoch(doc.ExpiresAt)
 			if _, jwtExp := tokenClaims(doc.AccessToken); jwtExp != 0 && (exp == 0 || jwtExp < exp) {
 				exp = jwtExp

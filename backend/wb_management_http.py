@@ -1603,6 +1603,13 @@ class ManagementRoutes:
     def _route_accounts_login_start(self, payload):
         return wb_management_accounts.accounts_login_start(app, self, payload)
 
+    def _route_accounts_login_device_start(self, payload):
+        try:
+            result = wb_management_accounts.accounts_login_device_start(app, self, payload)
+        except wb_management_accounts.AccountRequestError as exc:
+            return self._error(*exc.args)
+        return self._json_panel(200, result)
+
     def _route_accounts_login_cancel(self, payload):
         return wb_management_accounts.accounts_login_cancel(app, self, payload)
 
@@ -1627,6 +1634,27 @@ class ManagementRoutes:
     def _route_accounts_session_probe(self, payload):
         try:
             result = wb_management_accounts.accounts_session_probe(app, payload)
+        except wb_management_accounts.AccountRequestError as exc:
+            return self._error(*exc.args)
+        return self._json_panel(200, result)
+
+    def _route_accounts_validate(self, payload):
+        try:
+            result = wb_management_accounts.accounts_validate(app, payload)
+        except wb_management_accounts.AccountRequestError as exc:
+            return self._error(*exc.args)
+        return self._json_panel(200, result)
+
+    def _route_accounts_web_session_login(self, payload):
+        try:
+            result = wb_management_accounts.accounts_web_session_login(app, payload)
+        except wb_management_accounts.AccountRequestError as exc:
+            return self._error(*exc.args)
+        return self._json_panel(200, result)
+
+    def _route_accounts_web_session_validate(self, payload):
+        try:
+            result = wb_management_accounts.accounts_web_session_validate(app, payload)
         except wb_management_accounts.AccountRequestError as exc:
             return self._error(*exc.args)
         return self._json_panel(200, result)

@@ -210,10 +210,15 @@ export PYTHONPATH=backend   # PowerShell: $env:PYTHONPATH = "backend"
 python -X utf8 tests/run_all.py
 ```
 
-- 434 个套件：323 个 Python + 111 个 JS（`node` 须在 `PATH` 上）。
+- 435 个套件：324 个 Python + 111 个 JS（`node` 须在 `PATH` 上）。
 - 完整版本更新历史请参阅 [**docs/CHANGELOG.md**](https://github.com/niyouqianma/workbuddy2api-hub/blob/main/docs/CHANGELOG.md)。
 
 ---
+
+### Unreleased
+
+- **账号校验能力补齐（Python + Go 续期对齐 + 面板）**：新增 `refreshExpiresAt` 跟踪与本地过期预检（Python 刷新前拦截，Go `diskRefresh`/`diskAccounts` 同步）；新增 `/v2/plugin/account(s)` 上游账号信息校验与 `POST /accounts/validate`；新增设备码登录 `/v2/plugin/device/auth/code`；新增 Web 会话 Cookie（`wb_web_session.py`，0600 存储、排除备份）；桌面凭据导入支持 `workbuddy-desktop.*.info` 备份 glob 并按 mtime 取最新；新增 `tests/_test_account_validation_extra.py` 与 Go `account_validation_test.go`。
+- **Account validation capabilities (Python + Go refresh parity + panel)**: Adds `refreshExpiresAt` tracking with local expiry pre-checks in Python refresh and Go `diskRefresh`/`diskAccounts`; upstream account-info validation via `/v2/plugin/account(s)` and `POST /accounts/validate`; device-code login via `/v2/plugin/device/auth/code`; Web session cookies in `wb_web_session.py` (0600 store, excluded from backups); desktop credential backup glob `workbuddy-desktop.*.info` with mtime freshness ordering (`_test_account_validation_extra.py`, Go `account_validation_test.go`).
 
 ### v2.9.7
 
