@@ -532,11 +532,31 @@ def model_entry(mid, meta, realm=None):
     ctx_value, out_value, _limit_source = wb_modelsdev.lookup(
         mid, meta.get("maxInputTokens"), meta.get("maxOutputTokens"),
         directory=app.ACCOUNTS_DIR)
+    # 默认宣告上游宣告值（maxInputTokens，如 deepseek-v4.1-flash 1M）；
+    # 客户端想保守可在模型清单里手动选更低挡位（落 context_window.overrides）。
+    base_ctx = ctx_value
+    base_out = out_value
+    try:
+        cw_cfg = wb_settings.context_window_config(app.ACCOUNTS_DIR)
+        override = cw_cfg.get("overrides", {}).get(str(mid).lower())
+        if override:
+            ctx_value = int(override)
+        elif cw_cfg.get("cap") and ctx_value > cw_cfg["cap"]:
+            ctx_value = int(cw_cfg["cap"])
+        out_override = cw_cfg.get("output_overrides", {}).get(str(mid).lower())
+        if out_override:
+            out_value = int(out_override)
+    except Exception:
+        pass
     item["context_length"] = ctx_value
     item["max_input_tokens"] = ctx_value
+    item["maxInputTokens"] = ctx_value
+    item["context_length_default"] = base_ctx
     if out_value:
         item["max_output_tokens"] = out_value
         item["max_completion_tokens"] = out_value
+        item["maxOutputTokens"] = out_value
+        item["max_output_tokens_default"] = base_out or out_value
     # Annotate the measured upstream clamp (from output_probes.json) without
     # overriding the model's spec value; the panel shows "钳制 N×" beside it.
     clamp = wb_probes.clamp_for(app.ACCOUNTS_DIR, mid)

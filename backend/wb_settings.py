@@ -2798,6 +2798,103 @@ def set_max_payload_mb(accounts_dir, value):
     return value
 
 
+def context_window_config(accounts_dir):
+    """Global context-window cap + per-model overrides (0/empty = off)."""
+    data = load(accounts_dir)
+    cap = data.get("context_window_cap")
+    try:
+        cap = int(cap) if cap is not None else 0
+    except (TypeError, ValueError):
+        cap = 0
+    if cap < 1000 or cap > 10_000_000:
+        cap = 0
+    overrides = {}
+    raw = data.get("context_window_overrides")
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                continue
+            if str(key).strip() and 1000 <= value <= 10_000_000:
+                overrides[str(key).strip().lower()] = value
+    output_overrides = {}
+    raw = data.get("max_output_overrides")
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                continue
+            if str(key).strip() and 1000 <= value <= 10_000_000:
+                output_overrides[str(key).strip().lower()] = value
+    return {"cap": cap, "overrides": overrides, "output_overrides": output_overrides}
+
+
+def set_context_window_config(accounts_dir, patch):
+    """Validate and persist context-window cap / per-model overrides."""
+    if not isinstance(patch, dict):
+        raise ValueError("context window patch must be an object")
+    with _lock:
+        data = load(accounts_dir)
+        if "cap" in patch:
+            value = patch.get("cap")
+            if value in (None, ""):
+                value = 0
+            if isinstance(value, bool) or not isinstance(value, int) or not (0 <= value <= 10_000_000):
+                raise ValueError("context_window_cap must be 0 (off) or 1000..10000000")
+            if 0 < value < 1000:
+                raise ValueError("context_window_cap must be 0 (off) or 1000..10000000")
+            if value:
+                data["context_window_cap"] = value
+            else:
+                data.pop("context_window_cap", None)
+        if "overrides" in patch:
+            raw = patch.get("overrides")
+            if raw is None:
+                raw = {}
+            if not isinstance(raw, dict):
+                raise ValueError("context_window_overrides must be an object")
+            clean = {}
+            for key, value in raw.items():
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError("context_window_overrides values must be integers")
+                if not str(key).strip():
+                    continue
+                if not (1000 <= value <= 10_000_000):
+                    raise ValueError("context_window_overrides values must be 1000..10000000")
+                clean[str(key).strip().lower()] = value
+            if clean:
+                data["context_window_overrides"] = clean
+            else:
+                data.pop("context_window_overrides", None)
+        if "output_overrides" in patch:
+            raw = patch.get("output_overrides")
+            if raw is None:
+                raw = {}
+            if not isinstance(raw, dict):
+                raise ValueError("max_output_overrides must be an object")
+            clean = {}
+            for key, value in raw.items():
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError("max_output_overrides values must be integers")
+                if not str(key).strip():
+                    continue
+                if not (1000 <= value <= 10_000_000):
+                    raise ValueError("max_output_overrides values must be 1000..10000000")
+                clean[str(key).strip().lower()] = value
+            if clean:
+                data["max_output_overrides"] = clean
+            else:
+                data.pop("max_output_overrides", None)
+        save(accounts_dir, data)
+    return context_window_config(accounts_dir)
+
+
 USAGE_DEFAULTS = {
     "hour_keep_hours": 48,
     "day_keep_days": 32,

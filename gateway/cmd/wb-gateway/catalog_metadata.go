@@ -133,6 +133,7 @@ func catalogModelEntry(id string, meta map[string]any, realm string) map[string]
 	}
 	item["context_length"] = ctx
 	item["max_input_tokens"] = ctx
+	item["maxInputTokens"] = ctx
 	if spec.maxOutput > 0 {
 		item["max_output_tokens"] = spec.maxOutput
 		item["max_completion_tokens"] = spec.maxOutput
@@ -229,6 +230,7 @@ func catalogModelEntry(id string, meta map[string]any, realm string) map[string]
 	if out := catalogInt(meta["maxOutputTokens"]); out > 0 {
 		item["max_output_tokens"] = out
 		item["max_completion_tokens"] = out
+		item["maxOutputTokens"] = out
 	}
 	if windows := catalogInts(chatList(chatMap(meta["contextWindow"])["supportedLengths"])); len(windows) > 0 {
 		item["context_windows"] = windows

@@ -11667,6 +11667,37 @@ html:not([data-ui="next"]) #pageGateway .next-source-badge > b{
   flex:0 0 auto!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
 }
 }
+/* API/CodeArts/合并目录的绿框按内容长度自适应，不铺满整行。 */
+html[data-ui="next"] #pageGateway .next-source-badge.models-source-inline,
+html:not([data-ui="next"]) #pageGateway .next-source-badge.models-source-inline{
+  display:inline-flex!important;width:auto!important;max-width:100%!important;
+  align-self:flex-start!important;flex:0 1 auto!important;
+}
+/* 非 API 来源的两行警示横幅：覆盖上面 22px 单行徽章限制（经典/新版布局通用）。 */
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn,
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > h2 > #modelsSourceLine.models-source-warn,
+html[data-ui="next"] #pageGateway .next-source-badge.models-source-warn,
+#pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn,
+#pageGateway #gatewayModelsSection > .tw-section-head > h2.next-models-heading > #modelsSourceLine.models-source-warn{
+  display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+  height:auto!important;min-height:0!important;max-width:none!important;
+  white-space:normal!important;overflow:visible!important;flex-wrap:wrap!important;
+  padding:7px 10px!important;border-radius:6px!important;line-height:1.5!important;
+  gap:2px!important;
+}
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn > span,
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn > b,
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > h2 > #modelsSourceLine.models-source-warn > span,
+html:not([data-ui="next"]) #pageGateway #gatewayModelsSection > .tw-section-head > h2 > #modelsSourceLine.models-source-warn > b,
+html[data-ui="next"] #pageGateway .next-source-badge.models-source-warn > span,
+html[data-ui="next"] #pageGateway .next-source-badge.models-source-warn > b,
+#pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn > span,
+#pageGateway #gatewayModelsSection > .tw-section-head > #modelsSourceLine.models-source-warn > b,
+#pageGateway #gatewayModelsSection > .tw-section-head > h2.next-models-heading > #modelsSourceLine.models-source-warn > span,
+#pageGateway #gatewayModelsSection > .tw-section-head > h2.next-models-heading > #modelsSourceLine.models-source-warn > b{
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;
+  max-width:none!important;min-width:0!important;line-height:1.5!important;
+}
 .catalog-model-details{display:none}
 .model-realm-mobile{display:none}
 #modelsTable .model-map-cell[hidden]{display:none!important}
@@ -13183,6 +13214,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
 #pageRouting .routing-pill-menu button:hover{background:var(--panel2)}
 #pageRouting .routing-pill-menu button[aria-selected="true"]{background:var(--accent-soft,var(--panel2));color:var(--accent);font-weight:650}
 #pageRouting .routing-pill-menu button[aria-selected="true"]::after{content:"✓"}
+#modelsTable .model-limit-select{display:inline-block;width:auto;min-width:96px;min-height:28px;height:28px;padding:2px 6px;font-size:12px;border-radius:6px}
 #pageRouting .routing-stats{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--dim);line-height:1.6}
 </style>
 </head>
@@ -21473,6 +21505,8 @@ function renderModelsSourceLine(meta){
   if(!el) return;
   const tip = '清单构建顺序：先请求上游 API（/v3/config，用当前视图版本的账号）→ 失败则读取本机桌面客户端缓存文件 → 都拿不到才用内置快照。'
     + '清单在 5 分钟缓存期内复用，过期自动重取；网关后台每天也会兜底获取一次；点「刷新清单」可立即从上游更新。';
+  el.classList.remove('models-source-warn');
+  el.classList.remove('models-source-inline');
   if(!meta || !meta.source){
     el.style.cssText = CATALOG_BANNER_BASE + 'flex-direction:column;align-items:flex-start;gap:2px;background:transparent;border:1px dashed var(--line);color:var(--dim)';
     el.title = tip;
@@ -21483,30 +21517,32 @@ function renderModelsSourceLine(meta){
   const at = fmtCatalogStamp(meta.fetched_at);
   el.title = tip;
   if(meta.source === 'all'){
+    el.classList.add('models-source-inline');
     el.style.cssText = CATALOG_BANNER_BASE
       + 'background:var(--accent2-soft);border:1px solid rgba(94,140,79,.28);color:var(--accent2)';
     el.title = '合并自当前已启用出口的模型目录：国际版 / 国内版 / 华为云（CodeArts）/ 小浣熊（Raccoon），按模型 ID 去重。';
-    el.innerHTML = '<b>✓ 全部出口合并模型目录</b>'
-      + '<span style="color:var(--dim)">当前共 ' + (Array.isArray(window.MODELS_DATA) ? window.MODELS_DATA.length : 0)
+    el.innerHTML = '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">✓ 全部出口合并模型目录 · 当前共 '
+      + (Array.isArray(window.MODELS_DATA) ? window.MODELS_DATA.length : 0)
       + ' 个模型 · 调用时按模型名自动分流到对应出口</span>';
     return;
   }
   if(meta.source === 'codearts'){
+    el.classList.add('models-source-inline');
     el.style.cssText = CATALOG_BANNER_BASE
       + 'background:var(--accent2-soft);border:1px solid rgba(94,140,79,.28);color:var(--accent2)';
     el.title = 'CodeArts 模型目录来自本进程的 agent-center / builtin / 福利三路发现；缓存过期后自动重取，失败时回退到上次成功的目录。';
-    el.innerHTML = '<b>✓ 当前为 CodeArts 模型目录</b>'
-      + '<span style="color:var(--dim)">刷新时间 ' + esc(at || '—')
+    el.innerHTML = '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">✓ 当前为 CodeArts 模型目录 · 刷新时间 '
+      + esc(at || '—')
       + (meta.stale ? ' · 上游暂时不可达，显示上次成功的目录' : '')
       + '</span>';
     return;
   }
   if(isApi){
+    el.classList.add('models-source-inline');
     el.style.cssText = CATALOG_BANNER_BASE
       + 'background:var(--accent2-soft);border:1px solid rgba(94,140,79,.28);color:var(--accent2)';
-    el.innerHTML = '<b>✓ 当前为通过 API 获取的最新数据</b>'
-      + '<span style="color:var(--dim)">刷新时间 ' + esc(at || '—')
-      + ' · 来源 ' + esc(CATALOG_SOURCE_ORIGIN[meta.source] || meta.source) + '</span>';
+    el.innerHTML = '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">✓ 当前为通过 API 获取的最新数据 · 刷新时间 '
+      + esc(at || '—') + ' · 来源 ' + esc(CATALOG_SOURCE_ORIGIN[meta.source] || meta.source) + '</span>';
     return;
   }
   // 非 API（缓存文件 / 内置快照）：警示横幅 + 真实出处做小字。
@@ -21518,6 +21554,7 @@ function renderModelsSourceLine(meta){
   } else if(at){
     origin += ' · 生成于 ' + at;
   }
+  el.classList.add('models-source-warn');
   el.style.cssText = CATALOG_BANNER_BASE
     + 'flex-direction:column;align-items:flex-start;gap:2px;'
     + 'background:var(--warn-soft);border:1px solid rgba(183,121,31,.35);color:var(--warn)';
@@ -21837,6 +21874,39 @@ async function toggleBatchTestModels(){
   }
 }
 
+async function saveModelLimitOverride(sel){
+  if(!sel) return;
+  const kind = sel.getAttribute('data-limit-kind') || 'context';
+  const model = sel.getAttribute('data-model-id') || '';
+  const advertised = Number(sel.getAttribute('data-advertised') || 0);
+  const value = Number(sel.value || 0);
+  try {
+    let cfg = (window.CURRENT_SETTINGS && window.CURRENT_SETTINGS.context_window) || null;
+    if(!cfg){
+      const data = await getJSON('/settings');
+      cfg = (data && data.context_window) || {};
+      if(window.CURRENT_SETTINGS) window.CURRENT_SETTINGS.context_window = cfg;
+    }
+    const patch = {
+      cap: Number(cfg.cap || 0),
+      overrides: Object.assign({}, cfg.overrides || {}),
+      output_overrides: Object.assign({}, cfg.output_overrides || {})
+    };
+    const key = String(model).toLowerCase();
+    const target = kind === 'context' ? patch.overrides : patch.output_overrides;
+    if(!value || value === advertised) delete target[key];
+    else target[key] = value;
+    const r = await postJSON('/settings/save', {context_window: patch});
+    if(r && r.context_window){
+      if(window.CURRENT_SETTINGS) window.CURRENT_SETTINGS.context_window = r.context_window;
+    }
+    toast('已保存', 'ok');
+    loadModels();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  }
+}
+
 function renderAvailableModels(){
   const tb = document.querySelector('#modelsTable tbody');
   if(!tb) return;
@@ -21856,6 +21926,9 @@ function renderAvailableModels(){
     m.supports_tool_calls ? '工具 tools' : '',
     m.supports_reasoning ? '推理 reasoning' : ''
   ].some(v => String(v || '').toLowerCase().includes(query)));
+  const outputTiers = Array.from(new Set(modelsList.map(function(m){
+    return Number(m.max_output_tokens || 0);
+  }).filter(function(v){ return v > 0; }))).sort(function(a,b){ return a - b; });
   const count = document.getElementById('modelCatalogFilterCount');
   if(count) count.textContent = query ? ('显示 ' + visibleModels.length + ' / ' + modelsList.length + ' 个模型') : '';
   if(!modelsList.length){
@@ -21930,30 +22003,59 @@ function renderAvailableModels(){
       return k >= 1000 ? (k / 1000) + 'M' : k + 'K';
     };
 
-    // 3. 上下文窗口
+    const limitSelect = function(kind, advertised, current){
+      if(!advertised || advertised <= 0) return '-';
+      const tiers = kind === 'context'
+        ? [4000, 8000, 16000, 32000, 64000, 128000, 200000, 256000, 300000, 512000, 1000000]
+        : [1000, 2000, 4000, 8000, 16000, 32000, 64000, 128000, 256000];
+      let vals;
+      if(kind === 'context' && Array.isArray(m.context_windows) && m.context_windows.length){
+        vals = m.context_windows.map(function(v){ return Number(v); }).filter(function(v){ return v > 0; });
+      } else if(kind === 'output'){
+        // 上游没有 maxOutputTokens 的 supportedLengths；取目录里其它模型
+        // 已宣告的最大输出值向下兼容（只保留 <= 本模型宣告值的挡位）。
+        vals = outputTiers.filter(function(v){ return v > 0 && v <= advertised; });
+      } else {
+        vals = tiers.filter(function(v){ return v > 0 && v <= advertised; });
+      }
+      if(vals.indexOf(advertised) < 0) vals.push(advertised);
+      const cur = (current && current > 0) ? current : advertised;
+      if(vals.indexOf(cur) < 0) vals.push(cur);
+      vals.sort(function(a,b){ return a - b; });
+      return '<select class="tw-control model-limit-select" data-limit-kind="' + kind + '" data-model-id="' + esc(m.id) + '" data-advertised="' + advertised + '" onchange="saveModelLimitOverride(this)">'
+        + vals.map(function(v){
+            return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + fmtK(v) + (v === advertised ? '（默认）' : '') + '</option>';
+          }).join('')
+        + '</select>';
+    };
+
+    // 3. 上下文窗口：默认上游宣告值，向下可选常用挡位
     let ctx = '-';
-    if(m.context_length){
-      ctx = '<b>' + fmtK(m.context_length) + '</b>';
-    } else if(m.context_windows && m.context_windows.length){
-      ctx = '<b>' + m.context_windows.map(fmtK).join(' / ') + '</b>';
+    if(m.context_length || m.context_windows && m.context_windows.length){
+      const ctxDefault = Number(m.context_length_default || m.context_length || (m.context_windows && m.context_windows[0]) || 0);
+      const ctxCurrent = Number(m.context_length || ctxDefault);
+      ctx = limitSelect('context', ctxDefault, ctxCurrent);
     }
 
-    // 4. 最大输出（有实测钳制时标注「钳制 N×」，数据来自 output_probes.json）
-    let maxOut = m.max_output_tokens ? ('<b>' + fmtK(m.max_output_tokens) + '</b>') : '-';
+    // 4. 最大输出：默认上游宣告值，向下可选常用挡位；有实测钳制时仍标注
+    let maxOut = '-';
+    if(m.max_output_tokens){
+      const outDefault = Number(m.max_output_tokens_default || m.max_output_tokens || 0);
+      const outCurrent = Number(m.max_output_tokens || outDefault);
+      maxOut = limitSelect('output', outDefault, outCurrent);
+    }
     const clamp = Number(m.output_clamp || 0);
     if(clamp > 0){
       const claimed = Number(m.max_output_tokens || 0);
       const tip = '声称 ' + (claimed ? fmtK(claimed) : '?') + ' · 实测 ' + fmtK(clamp);
       if(!claimed){
-        maxOut = '<b style="color:var(--warn)">' + fmtK(clamp) + ' ⚠</b>'
-          + '<span style="font-size:11px;color:var(--warn);margin-left:4px" title="' + esc(tip) + '">实测上限</span>';
+        maxOut += '<span style="font-size:11px;color:var(--warn);margin-left:4px" title="' + esc(tip) + '">实测上限 ' + fmtK(clamp) + ' ⚠</span>';
       }else if(clamp < claimed){
         const ratio = claimed / clamp;
         const xs = (ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10) + '×';
-        maxOut = '<b style="color:var(--warn)">' + fmtK(clamp) + ' ⚠</b>'
-          + '<span style="font-size:11px;color:var(--warn);margin-left:4px" title="' + esc(tip) + '">钳制 ' + xs + '</span>';
+        maxOut += '<span style="font-size:11px;color:var(--warn);margin-left:4px" title="' + esc(tip) + '">实测 ' + fmtK(clamp) + ' ⚠ · 钳制 ' + xs + '</span>';
       }else{
-        maxOut = '<b>' + fmtK(clamp) + '</b> <span style="color:var(--accent2)">✓</span>';
+        maxOut += '<span style="color:var(--accent2);margin-left:4px" title="' + esc(tip) + '">✓</span>';
       }
     }
 

@@ -209,6 +209,7 @@ def panel_options(app):
         "device_token_status": app._panel_device_token_status(app.ACCOUNTS_DIR),
         "desktop_chat_compat": wb_settings.desktop_chat_compat(app.ACCOUNTS_DIR),
         "max_payload_mb": wb_settings.max_payload_mb(app.ACCOUNTS_DIR),
+        "context_window": wb_settings.context_window_config(app.ACCOUNTS_DIR),
         "max_payload_bytes_effective": (wb_settings.max_payload_mb(app.ACCOUNTS_DIR) * 1024 * 1024
                                         if wb_settings.max_payload_mb(app.ACCOUNTS_DIR) is not None
                                         else app.MAX_PAYLOAD_BYTES),
@@ -1240,6 +1241,12 @@ def _storage_interface_and_updates(app, handler, payload, reply):
     if "max_payload_mb" in payload:
         try:
             reply["max_payload_mb"] = wb_settings.set_max_payload_mb(app.ACCOUNTS_DIR, payload["max_payload_mb"])
+        except ValueError as exc:
+            return handler._error(400, str(exc), "invalid_request_error")
+    if "context_window" in payload:
+        try:
+            reply["context_window"] = wb_settings.set_context_window_config(
+                app.ACCOUNTS_DIR, payload.get("context_window"))
         except ValueError as exc:
             return handler._error(400, str(exc), "invalid_request_error")
     return _CONTINUE
