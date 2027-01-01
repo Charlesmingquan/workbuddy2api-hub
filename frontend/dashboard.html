@@ -5808,7 +5808,47 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "每个账号可固定绑定一个出口代理槽（支持 http / https / socks5 / socks5h 或代理提取 API 链接）。槽位变化自动跟随；禁用或删除后回退直连。": "Each account can bind to a proxy slot (supports http / https / socks5 / socks5h or a proxy extraction API URL). Bound accounts follow slot updates automatically and fall back to direct when disabled or removed.",
     "已隐藏敏感参数，点击下方「显示代理密码」后可编辑": "Sensitive params hidden; click \"Show proxy passwords\" below to edit",
     "没有可用的空闲代理槽（所有启用的代理槽均已达到绑定上限）": "No free proxy slots available (all enabled slots have reached their max account limit)",
-    "（当前账号重登）": "(current account re-login)"
+    "（当前账号重登）": "(current account re-login)",
+    "国内版（CN）出站平台": "CN outbound platform",
+    "Windows策略": "Windows policy",
+    "Linux策略": "Linux policy",
+    "Windows（默认）": "Windows (default)",
+    "Linux 5.11.8（实验）": "Linux 5.11.8 (experimental)",
+    "设备 Token 文件": "Device token file",
+    "Windows 本机自动供给器": "Windows local auto-feeder",
+    "桌面端会话上报与心跳": "Desktop session report & heartbeat",
+    "当前平台独有配置清单（Windows策略）": "Platform-exclusive settings (Windows policy)",
+    "当前平台独有配置清单（Linux策略）": "Platform-exclusive settings (Linux policy)",
+    "Linux 5.11.8 出站身份": "Linux 5.11.8 outbound identity",
+    "已启用 · X-Client-Platform=linux": "Enabled · X-Client-Platform=linux",
+    "WorkBuddy 5.11.8 / CLI 2.176.0 / SDK 6.25.0；不使用 Turing 设备令牌": "WorkBuddy 5.11.8 / CLI 2.176.0 / SDK 6.25.0; no Turing device token",
+    "会话上报与心跳": "Session report & heartbeat",
+    "已禁用（Linux 5.11.8 无此协议）": "Disabled (no such protocol in Linux 5.11.8)",
+    "官方 Linux 5.11.8 没有 /sessions/report 与 /sessions/heartbeat；CN Linux 账号自动跳过": "Official Linux 5.11.8 has no /sessions/report or /sessions/heartbeat; CN Linux accounts are skipped automatically",
+    "不发送 X-Device-Token，改发 X-Device-Token-Error": "Does not send X-Device-Token; sends X-Device-Token-Error instead",
+    "Linux 5.11.8 Turing SDK 不支持；设备 Token 配置在 Linux 模式下不生效": "Turing SDK is unsupported on Linux 5.11.8; device token config is inactive in Linux mode",
+    "已禁用（Linux 模式不使用）": "Disabled (not used in Linux mode)",
+    "Linux 5.11.8 使用 X-Device-Token-Error，不需要 Turing SDK 供给": "Linux 5.11.8 uses X-Device-Token-Error and does not need the Turing SDK feeder",
+    "已启用 · 间隔 ": "Enabled · interval ",
+    "已关闭": "Disabled",
+    "Windows 5.13.2 SessionPresenceService：/v2/plugin/auth/sessions/report + /heartbeat": "Windows 5.13.2 SessionPresenceService: /v2/plugin/auth/sessions/report + /heartbeat",
+    "已加载 · ": "Loaded · ",
+    "字符": "chars",
+    "未加载": "Not loaded",
+    "未配置": "Not configured",
+    "Windows 5.13.2 通过 Turing SDK 生成 X-Device-Token": "Windows 5.13.2 generates X-Device-Token via Turing SDK",
+    "Windows 本机官方 turing-sdk 自动供给；Linux 模式下不使用": "Fed automatically by the local official Windows turing-sdk; not used in Linux mode",
+    "仅影响 CN 桌面身份；Windows 策略启用中（5.13.2 身份 / X-Device-Token / 会话心跳默认启用），Linux 策略已禁用。": "Only affects CN desktop identity; Windows policy active (5.13.2 identity / X-Device-Token / session heartbeat on by default); Linux policy disabled.",
+    "Windows 平台策略已启用：5.13.2 身份 / X-Device-Token / 会话心跳默认启用；Linux 策略已禁用。": "Windows policy enabled: 5.13.2 identity / X-Device-Token / session heartbeat on by default; Linux policy disabled.",
+    "Linux 平台策略已启用：5.11.8 身份 / 无会话心跳 / 无 X-Device-Token；Windows 策略已禁用。": "Linux policy enabled: 5.11.8 identity / no session heartbeat / no X-Device-Token; Windows policy disabled.",
+    "已切换 CN 平台策略：Linux 5.11.8（启用 Linux 保活，禁用 Windows 策略）": "Switched CN platform policy: Linux 5.11.8 (Linux keepalive enabled, Windows policy disabled)",
+    "已切换 CN 平台策略：Windows 5.13.x（启用 Windows 策略，禁用 Linux 保活）": "Switched CN platform policy: Windows 5.13.x (Windows policy enabled, Linux keepalive disabled)",
+    "出站身份调控": "Outbound identity control",
+    "出站平台调控": "Outbound platform control",
+    "保存自动切换": "Save auto-switch",
+    "管理异常限流时的出站身份自动切换，以及各身份的出站版本号。": "Manage automatic outbound identity switching on rate limits and the outbound version for each identity.",
+    "CN 桌面出站平台互斥策略：Windows 5.13.2 与 Linux 5.11.8 二选一；下方列出当前平台独有配置。": "Mutually exclusive CN desktop outbound platform strategy: choose Windows 5.13.2 or Linux 5.11.8; platform-exclusive settings are listed below."
+
   };
   var HANT_PHRASES = {
     "水墨布局": "水墨版面",
@@ -7378,7 +7418,44 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "每个账号可固定绑定一个出口代理槽（支持 http / https / socks5 / socks5h 或代理提取 API 链接）。槽位变化自动跟随；禁用或删除后回退直连。": "每個帳號可固定繫結一個出口代理槽（支援 http / https / socks5 / socks5h 或代理擷取 API 連結）。槽位變化自動跟隨；停用或刪除後回退直連。",
     "已隐藏敏感参数，点击下方「显示代理密码」后可编辑": "已隱藏敏感參數，點擊下方「顯示代理密碼」後可編輯",
     "没有可用的空闲代理槽（所有启用的代理槽均已达到绑定上限）": "沒有可用的空閒代理槽（所有啟用的代理槽均已達到繫結上限）",
-    "（当前账号重登）": "（目前帳號重登）"
+    "（当前账号重登）": "（目前帳號重登）",
+    "国内版（CN）出站平台": "國內版（CN）出站平台",
+    "Windows策略": "Windows 策略",
+    "Linux策略": "Linux 策略",
+    "Windows（默认）": "Windows（預設）",
+    "Linux 5.11.8（实验）": "Linux 5.11.8（實驗）",
+    "Windows 本机自动供给器": "Windows 本機自動供給器",
+    "桌面端会话上报与心跳": "桌面端會話上報與心跳",
+    "当前平台独有配置清单（Windows策略）": "目前平台獨有設定清單（Windows 策略）",
+    "当前平台独有配置清单（Linux策略）": "目前平台獨有設定清單（Linux 策略）",
+    "Linux 5.11.8 出站身份": "Linux 5.11.8 出站身分",
+    "已启用 · X-Client-Platform=linux": "已啟用 · X-Client-Platform=linux",
+    "WorkBuddy 5.11.8 / CLI 2.176.0 / SDK 6.25.0；不使用 Turing 设备令牌": "WorkBuddy 5.11.8 / CLI 2.176.0 / SDK 6.25.0；不使用 Turing 裝置令牌",
+    "会话上报与心跳": "會話上報與心跳",
+    "已禁用（Linux 5.11.8 无此协议）": "已停用（Linux 5.11.8 無此協定）",
+    "官方 Linux 5.11.8 没有 /sessions/report 与 /sessions/heartbeat；CN Linux 账号自动跳过": "官方 Linux 5.11.8 沒有 /sessions/report 與 /sessions/heartbeat；CN Linux 帳號自動跳過",
+    "不发送 X-Device-Token，改发 X-Device-Token-Error": "不傳送 X-Device-Token，改傳 X-Device-Token-Error",
+    "Linux 5.11.8 Turing SDK 不支持；设备 Token 配置在 Linux 模式下不生效": "Linux 5.11.8 Turing SDK 不支援；裝置 Token 設定在 Linux 模式下不生效",
+    "已禁用（Linux 模式不使用）": "已停用（Linux 模式不使用）",
+    "Linux 5.11.8 使用 X-Device-Token-Error，不需要 Turing SDK 供给": "Linux 5.11.8 使用 X-Device-Token-Error，不需要 Turing SDK 供給",
+    "已启用 · 间隔 ": "已啟用 · 間隔 ",
+    "Windows 5.13.2 SessionPresenceService：/v2/plugin/auth/sessions/report + /heartbeat": "Windows 5.13.2 SessionPresenceService：/v2/plugin/auth/sessions/report + /heartbeat",
+    "已加载 · ": "已載入 · ",
+    "未加载": "未載入",
+    "未配置": "未設定",
+    "Windows 5.13.2 通过 Turing SDK 生成 X-Device-Token": "Windows 5.13.2 透過 Turing SDK 產生 X-Device-Token",
+    "Windows 本机官方 turing-sdk 自动供给；Linux 模式下不使用": "Windows 本機官方 turing-sdk 自動供給；Linux 模式下不使用",
+    "仅影响 CN 桌面身份；Windows 策略启用中（5.13.2 身份 / X-Device-Token / 会话心跳默认启用），Linux 策略已禁用。": "僅影響 CN 桌面身分；Windows 策略啟用中（5.13.2 身分 / X-Device-Token / 會話心跳預設啟用），Linux 策略已停用。",
+    "Windows 平台策略已启用：5.13.2 身份 / X-Device-Token / 会话心跳默认启用；Linux 策略已禁用。": "Windows 平台策略已啟用：5.13.2 身分 / X-Device-Token / 會話心跳預設啟用；Linux 策略已停用。",
+    "Linux 平台策略已启用：5.11.8 身份 / 无会话心跳 / 无 X-Device-Token；Windows 策略已禁用。": "Linux 平台策略已啟用：5.11.8 身分 / 無會話心跳 / 無 X-Device-Token；Windows 策略已停用。",
+    "已切换 CN 平台策略：Linux 5.11.8（启用 Linux 保活，禁用 Windows 策略）": "已切換 CN 平台策略：Linux 5.11.8（啟用 Linux 保活，停用 Windows 策略）",
+    "已切换 CN 平台策略：Windows 5.13.x（启用 Windows 策略，禁用 Linux 保活）": "已切換 CN 平台策略：Windows 5.13.x（啟用 Windows 策略，停用 Linux 保活）",
+    "出站身份调控": "出站身分調控",
+    "出站平台调控": "出站平台調控",
+    "保存自动切换": "儲存自動切換",
+    "管理异常限流时的出站身份自动切换，以及各身份的出站版本号。": "管理異常限流時的自動出站身分切換，以及各身分的出站版本號。",
+    "CN 桌面出站平台互斥策略：Windows 5.13.2 与 Linux 5.11.8 二选一；下方列出当前平台独有配置。": "CN 桌面出站平台互斥策略：Windows 5.13.2 與 Linux 5.11.8 二選一；下方列出目前平台獨有設定。"
+
   };
   var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
@@ -12716,6 +12793,19 @@ html[data-ui="next"] .a2-popover:not([hidden]){
 .cn-platform-btns button.is-active{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));font-weight:600}
 .cn-platform-btns button.is-active[data-cn-platform="linux"]{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
 .idver-pill .idver-tag{font-size:10.5px;color:var(--warn);font-weight:600}
+.platform-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.45;vertical-align:middle;border:1px solid currentColor;white-space:nowrap}
+.platform-badge.win{color:var(--accent2,var(--accent))}
+.platform-badge.linux{color:var(--warn)}
+.platform-strategy-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.platform-strategy-item{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;font-size:12px;line-height:1.45}
+.platform-strategy-body{flex:1 1 auto;min-width:0}
+.platform-strategy-title{font-weight:600}
+.platform-strategy-value{display:inline-block;margin-left:6px;font-weight:500}
+.platform-strategy-value.on{color:var(--accent2)}
+.platform-strategy-value.off{color:var(--dim)}
+.platform-strategy-value.warn{color:var(--warn)}
+.platform-strategy-hint{color:var(--dim);font-size:11.5px;margin-top:2px}
+.platform-strategy-actions{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding-top:1px}
 html[data-ui="next"] #pageSettings > .tw-page-head,
 html[data-ui="next"] #pageSettings #nextSettingsContent > .tw-page-head{display:none!important}
 #pageSettings section[data-settings-group] > .tw-section-head:not(.tw-block){
@@ -16052,41 +16142,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-                                                            <section data-cat="network" data-settings-group="network">
-        <div class="tw-section-head">
-          <div>
-            <h2 class="tw-section-title">自动切换出站身份 <em id="setAutoSwitchState"></em></h2>
-            <div class="tw-help">
-              某账号在某模型上被上游限流（429）时，自动在 WB / VSC / CLI 之间换身份重试，每轮最多 4 次。三条身份走不同的配额通道，开启后 429 会少一些。默认关闭。
-            </div>
-            <div class="tw-warn-help">
-              注意：切换后的身份会被保存，重启后继续沿用，不会自动回到 WB。
-            </div>
-            <div class="tw-warn-help">有用户反馈，国内版账号使用 CLI 时，上游撤销了登录授权。尚未确认是否与 CLI 有关。</div>
-          </div>
-          <div class="tw-form-actions">
-            <button onclick="saveAutoSwitchProduct(this)">保存</button>
-          </div>
-        </div>
-        <div class="settings-toolbar-row">
-          <label class="tw-check-row">
-            <input id="setAutoSwitch" type="checkbox" class="tw-check">
-            <span>启用自动切换</span>
-          </label>
-          <span class="settings-inline-divider" aria-hidden="true"></span>
-          <span class="tw-inline-note">允许切换的身份</span>
-          <label class="tw-check-row tw-check-row-compact">
-            <input id="setAutoSwitchWB" type="checkbox" class="tw-check">WB
-          </label>
-          <label class="tw-check-row tw-check-row-compact">
-            <input id="setAutoSwitchVSC" type="checkbox" class="tw-check">VSC
-          </label>
-          <label class="tw-check-row tw-check-row-compact">
-            <input id="setAutoSwitchCLI" type="checkbox" class="tw-check">CLI
-          </label>
-        </div>
-      </section>
-
+                                                      
       <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
@@ -16177,54 +16233,41 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
       </section>
 
-      <section data-cat="network" data-settings-group="network" class="idver-compact">
+      <section id="outboundIdentityControlSection" data-cat="network" data-settings-group="network" class="idver-compact">
         <div class="tw-section-head">
           <div>
-            <h2 class="tw-section-title">出站身份版本号 <em id="setIdentityVersionsState"></em></h2>
-            <div class="idver-sub">
-              三套身份当前出站版本号（默认值已与官方包核对对齐，非必要勿改）。
-            </div>
+            <h2 class="tw-section-title">出站身份调控 <em id="setAutoSwitchState"></em></h2>
+            <div class="idver-sub">管理异常限流时的出站身份自动切换，以及各身份的出站版本号。</div>
+            <div class="tw-warn-help">注意：切换后的身份会被保存，重启后继续沿用，不会自动回到 WB。</div>
+            <div class="tw-warn-help">有用户反馈，国内版账号使用 CLI 时，上游撤销了登录授权。尚未确认是否与 CLI 有关。</div>
           </div>
           <div class="tw-form-actions">
+            <button onclick="saveAutoSwitchProduct(this)">保存自动切换</button>
             <button class="sec mini" onclick="toggleIdentityVersionEditor()">修改版本号</button>
           </div>
         </div>
-        <div id="identityVersionSummary" class="tw-settings-summary idver-strip"></div>
-        <div class="cn-platform-bar" id="cnClientPlatformBar">
-          <div class="cn-platform-info">
-            <span class="tw-field-label">国内版（CN）出站平台 <em id="setCnClientPlatformState">(默认 Windows)</em></span>
-            <div class="idver-sub">v2.7.9 经典覆盖 CN 桌面端（5.11.3）与 CN CLI（2.168.2），免 extra_vars 与 X-Device-Token；Linux 5.11.8 仅影响 CN 桌面身份。</div>
-          </div>
-          <div class="tw-form-actions cn-platform-btns" role="group" aria-label="国内版出站平台">
-            <button type="button" class="sec mini is-active" id="btnCnPlatformDefault" data-cn-platform="" aria-pressed="true" onclick="setCnClientPlatform('', this)">Windows（默认）</button>
-            <button type="button" class="sec mini" id="btnCnPlatformLegacy279" data-cn-platform="legacy_279" aria-pressed="false" onclick="setCnClientPlatform('legacy_279', this)">v2.7.9 经典（5.11.3）</button>
-            <button type="button" class="sec mini" id="btnCnPlatformLinux" data-cn-platform="linux" aria-pressed="false" onclick="setCnClientPlatform('linux', this)">Linux 5.11.8（实验）</button>
-          </div>
+        <div class="tw-help">某账号在某模型上被上游限流（429）时，自动在 WB / VSC / CLI 之间换身份重试，每轮最多 4 次。三条身份走不同的配额通道，开启后 429 会少一些。默认关闭。</div>
+        <div class="settings-toolbar-row">
+          <label class="tw-check-row">
+            <input id="setAutoSwitch" type="checkbox" class="tw-check">
+            <span>启用自动切换</span>
+          </label>
+          <span class="settings-inline-divider" aria-hidden="true"></span>
+          <span class="tw-inline-note">允许切换的身份</span>
+          <label class="tw-check-row tw-check-row-compact">
+            <input id="setAutoSwitchWB" type="checkbox" class="tw-check">WB
+          </label>
+          <label class="tw-check-row tw-check-row-compact">
+            <input id="setAutoSwitchVSC" type="checkbox" class="tw-check">VSC
+          </label>
+          <label class="tw-check-row tw-check-row-compact">
+            <input id="setAutoSwitchCLI" type="checkbox" class="tw-check">CLI
+          </label>
         </div>
-        <div class="cn-platform-bar" id="inferenceDirectBar">
-          <div class="cn-platform-info">
-            <span class="tw-field-label">推理直连（流量分流） <em id="setInferenceDirectState">(默认关闭)</em></span>
-            <div class="idver-sub">开启后，对话与媒体生成请求直连上游以降低延迟；登录、刷新 Token、签到、任务与查余额仍走账号绑定代理槽。</div>
-          </div>
-          <div class="tw-form-actions">
-            <label class="tw-check-row">
-              <input id="setInferenceDirect" type="checkbox" class="tw-check" onchange="saveInferenceDirect(this.checked, this)">
-              启用推理直连
-            </label>
-          </div>
-        </div>
-        <div class="cn-platform-bar" id="deviceTokenStrictBar">
-          <div class="cn-platform-info">
-            <span class="tw-field-label">CN 设备令牌严格门禁（断供拦截 503） <em id="setDeviceTokenStrictState">(默认关闭)</em></span>
-            <div class="idver-sub">默认关闭；开启后，CN 桌面账号若缺失或推送超过 5 分钟未刷新的 X-Device-Token，直接返回 503 拦截请求防止无令牌烧号（v2.7.9 经典模式、Linux 5.11.8、企业号与静态 Key 自动豁免）。</div>
-          </div>
-          <div class="tw-form-actions">
-            <label class="tw-check-row">
-              <input id="setDeviceTokenStrict" type="checkbox" class="tw-check" onchange="saveDeviceTokenStrict(this.checked, this)">
-              严格门禁
-            </label>
-          </div>
-        </div>
+        <div class="tw-mt-2">
+          <h3 class="tw-settings-h3">出站身份版本号 <em id="setIdentityVersionsState"></em></h3>
+          <div class="idver-sub">三套身份当前出站版本号（默认值已与官方包核对对齐，非必要勿改）。</div>
+          <div id="identityVersionSummary" class="tw-settings-summary idver-strip"></div>
         <div id="identityVersionEditor" class="tw-settings-picker" style="display:none">
           <div class="tw-warn-help tw-mb-2">
             修改版本号只改字符串，不会同步头族/请求体/ID 形态；与默认值不一致时可能触发上游校验，存在封号风险。修改需要输入面板密码。
@@ -16263,12 +16306,46 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
             <span class="tw-warn-help">保存后立即生效；输入框留空表示恢复默认</span>
           </div>
         </div>
+        </div>
+      </section>
+
+      <section id="cnPlatformControlSection" data-cat="network" data-settings-group="network" class="idver-compact">
+        <div class="tw-section-head">
+          <div>
+            <h2 class="tw-section-title">出站平台调控</h2>
+            <div class="idver-sub">CN 桌面出站平台互斥策略：Windows 5.13.2 / v2.7.9 经典 / Linux 5.11.8 三档互斥；下方列出当前平台独有配置。</div>
+          </div>
+        </div>
+        <div class="cn-platform-bar" id="cnClientPlatformBar">
+          <div class="cn-platform-info">
+            <span class="tw-field-label">国内版（CN）出站平台 <span class="platform-badge win" id="cnPlatformStrategyBadge">Windows策略</span> <em id="setCnClientPlatformState">(默认 Windows)</em></span>
+            <div class="idver-sub" id="cnPlatformStrategyNote">仅影响 CN 桌面身份；Windows 策略启用中（5.13.2 身份 / X-Device-Token / 会话心跳默认启用），Linux 策略已禁用。</div>
+          </div>
+          <div class="tw-form-actions cn-platform-btns" role="group" aria-label="国内版出站平台">
+            <button type="button" class="sec mini is-active" id="btnCnPlatformDefault" data-cn-platform="" aria-pressed="true" onclick="setCnClientPlatform('', this)">Windows（默认）<span class="platform-badge win">Windows策略</span></button>
+            <button type="button" class="sec mini" id="btnCnPlatformLegacy279" data-cn-platform="legacy_279" aria-pressed="false" onclick="setCnClientPlatform('legacy_279', this)">v2.7.9 经典（5.11.3）<span class="platform-badge win">经典策略</span></button>
+            <button type="button" class="sec mini" id="btnCnPlatformLinux" data-cn-platform="linux" aria-pressed="false" onclick="setCnClientPlatform('linux', this)">Linux 5.11.8（实验）<span class="platform-badge linux">Linux策略</span></button>
+          </div>
+        </div>
+        <div class="cn-platform-bar" id="deviceTokenStrictBar">
+          <div class="cn-platform-info">
+            <span class="tw-field-label">CN 设备令牌严格门禁（断供拦截 503） <em id="setDeviceTokenStrictState">(默认关闭)</em></span>
+            <div class="idver-sub">默认关闭；开启后，CN 桌面账号若缺失或推送超过 5 分钟未刷新的 X-Device-Token，直接返回 503 拦截请求防止无令牌烧号（v2.7.9 经典模式、Linux 5.11.8、企业号与静态 Key 自动豁免）。</div>
+          </div>
+          <div class="tw-form-actions">
+            <label class="tw-check-row">
+              <input id="setDeviceTokenStrict" type="checkbox" class="tw-check" onchange="saveDeviceTokenStrict(this.checked, this)">
+              严格门禁
+            </label>
+          </div>
+        </div>
+        <div id="cnPlatformExclusiveList" class="platform-strategy-list"></div>
       </section>
 
       <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
-            <h2 class="tw-section-title">设备 Token 文件 <em id="setDeviceTokenState"></em></h2>
+            <h2 class="tw-section-title">设备 Token 文件 <span class="platform-badge win">Windows策略</span> <em id="setDeviceTokenState"></em></h2>
             <div class="tw-help">
               国内版桌面身份会随请求发送 X-Device-Token。支持单文件、按号目录（&lt;目录&gt;/&lt;uid&gt;.txt，缺号不回退全局）或 HTTP 推送 API；面板只显示脱敏后的来源、前缀、长度与状态，token 本体不会返回浏览器。留空表示不读取文件。
             </div>
@@ -16298,7 +16375,7 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
         <div id="setDeviceTokenFeederBox" class="dt-feeder-box">
           <div class="dt-feeder-head">
-            <div class="dt-feeder-title">Windows 本机自动供给器 <em id="setDeviceTokenFeederState"></em></div>
+            <div class="dt-feeder-title">Windows 本机自动供给器 <span class="platform-badge win">Windows策略</span> <em id="setDeviceTokenFeederState"></em></div>
             <div class="tw-form-actions">
               <label class="tw-check-row">
                 <input id="setDeviceTokenFeederEnabled" type="checkbox" class="tw-check">
@@ -16333,9 +16410,9 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
       <section data-cat="network" data-settings-group="network">
         <div class="tw-section-head">
           <div>
-            <h2 class="tw-section-title">桌面端会话上报与心跳 <em id="setSessionHeartbeatState"></em></h2>
+            <h2 class="tw-section-title">桌面端会话上报与心跳 <span class="platform-badge win">Windows策略</span> <em id="setSessionHeartbeatState"></em></h2>
             <div class="tw-help">
-              对齐官方桌面端 5.13.x 的 <code>/v2/plugin/auth/sessions/report</code> 与 <code>/heartbeat</code> 协议：默认关闭；开启后按指纹一次性上报会话，并按服务端返回的 <code>next_heartbeat_seconds</code> 定时发送心跳，遇到 <code>401</code> 或吊销自动停止直至重新登录。
+              对齐官方桌面端 5.13.x 的 <code>/v2/plugin/auth/sessions/report</code> 与 <code>/heartbeat</code> 协议：Windows 平台默认启用、Linux 5.11.8 自动禁用；按指纹一次性上报会话，并按服务端返回的 <code>next_heartbeat_seconds</code> 定时发送心跳，遇到 <code>401</code> 或吊销自动停止直至重新登录。
             </div>
           </div>
           <div class="tw-form-actions">
@@ -16348,8 +16425,8 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
         </div>
         <div class="tw-form-row tw-mt-2">
           <div class="tw-field tw-field-sm">
-            <div class="tw-field-label">最小心跳间隔（秒，30–3600）</div>
-            <input id="setSessionHeartbeatInterval" type="number" min="30" max="3600" step="10" value="300" class="tw-control tw-control-compact">
+            <div class="tw-field-label">最小心跳间隔（秒，10–3600）</div>
+            <input id="setSessionHeartbeatInterval" type="number" min="10" max="3600" step="10" value="30" class="tw-control tw-control-compact">
           </div>
           <label class="tw-check-row">
             <input id="setSessionHeartbeatCnOnly" type="checkbox" class="tw-check" checked>
@@ -16647,6 +16724,21 @@ html[data-ui="next"] #pageSettings .next-settings-group.active .next-settings-gr
               <option value="pin">硬指定（Key 绑定的出口不回退）</option>
               <option value="preference">偏好（Key 绑定的出口也参与互备）</option>
             </select>
+          </div>
+        </div>
+      </section>
+
+      <section id="inferenceDirectSection" data-cat="model" data-settings-group="model" data-setting-keywords="inference_direct 推理直连 推理 直连 流量分流 代理槽">
+        <div class="tw-section-head">
+          <div>
+            <h2 class="tw-section-title">推理直连（流量分流） <em id="setInferenceDirectState">(默认关闭)</em></h2>
+            <div class="tw-help">开启后，对话与媒体生成请求直连上游以降低延迟；登录、刷新 Token、签到、任务与查余额仍走账号绑定代理槽。</div>
+          </div>
+          <div class="tw-form-actions">
+            <label class="tw-check-row">
+              <input id="setInferenceDirect" type="checkbox" class="tw-check" onchange="saveInferenceDirect(this.checked, this)">
+              启用推理直连
+            </label>
           </div>
         </div>
       </section>
@@ -32514,7 +32606,7 @@ async function loadSettings(showToast, opts){
       }
       applyDeviceTokenStatus(data.device_token_status);
       applyDeviceTokenFeeder(data.device_token_feeder);
-      applyCnClientPlatform(upstreamCfg.client_platform);
+      applyCnClientPlatform(upstreamCfg.client_platform, data);
       applyInferenceDirect(upstreamCfg.inference_direct === true);
       applyDeviceTokenStrict(upstreamCfg.device_token_strict === true);
       applyDesktopChatCompat(data.desktop_chat_compat === true);
@@ -35269,9 +35361,11 @@ async function saveDeviceTokenFile(btn){
     });
     if(res && res.device_token_status){
       applyDeviceTokenStatus(res.device_token_status);
+      if(window.__wbSettingsData) window.__wbSettingsData.device_token_status = res.device_token_status;
     } else {
       loadSettings();
     }
+    refreshPlatformExclusiveList();
     toast('设备 Token 文件路径已保存', 'ok');
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
@@ -35286,6 +35380,8 @@ async function reloadDeviceToken(btn){
     const res = await postJSON('/settings/device-token/reload', {});
     const status = (res && res.device_token_status) || {};
     applyDeviceTokenStatus(status);
+    if(window.__wbSettingsData) window.__wbSettingsData.device_token_status = status;
+    refreshPlatformExclusiveList();
     if(status.loaded === true){
       toast('设备 token 已重新加载', 'ok');
     } else {
@@ -35414,8 +35510,15 @@ async function saveDeviceTokenFeeder(btn){
   if(btn) btn.disabled = true;
   try {
     const res = await postJSON('/settings/save', { device_token_feeder: payload });
-    if(res && res.device_token_feeder) applyDeviceTokenFeeder(res.device_token_feeder);
-    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    if(res && res.device_token_feeder){
+      applyDeviceTokenFeeder(res.device_token_feeder);
+      if(window.__wbSettingsData) window.__wbSettingsData.device_token_feeder = res.device_token_feeder;
+    }
+    if(res && res.device_token_status){
+      applyDeviceTokenStatus(res.device_token_status);
+      if(window.__wbSettingsData) window.__wbSettingsData.device_token_status = res.device_token_status;
+    }
+    refreshPlatformExclusiveList();
     toast(payload.enabled ? '已保存并启用本机自动供给器' : '已保存并关闭本机自动供给器', 'ok');
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
@@ -35431,7 +35534,67 @@ function _normCnClientPlatform(platform){
   return '';
 }
 
-function applyCnClientPlatform(platform){
+function renderCnPlatformExclusiveList(platform, data){
+  const box = document.getElementById('cnPlatformExclusiveList');
+  if(!box) return;
+  const norm = _normCnClientPlatform(platform);
+  data = data || window.__wbSettingsData || {};
+  const hb = (data.session_heartbeat && typeof data.session_heartbeat === 'object') ? data.session_heartbeat : {};
+  const dt = (data.device_token_status && typeof data.device_token_status === 'object') ? data.device_token_status : {};
+  const feeder = (data.device_token_feeder && typeof data.device_token_feeder === 'object') ? data.device_token_feeder : {};
+  const rows = [];
+  const val = function(text, cls){ return '<span class="platform-strategy-value ' + (cls || '') + '">' + esc(text) + '</span>'; };
+  const row = function(label, valueText, valueClass, hint, anchor){
+    const jump = anchor ? '<a href="#" class="settings-mini-link" onclick="routingJump(\'' + esc(anchor) + '\');return false;">去修改</a>' : '';
+    rows.push('<div class="platform-strategy-item">' +
+      '<div class="platform-strategy-body"><div class="platform-strategy-title">' + esc(label) + val(valueText, valueClass) + '</div>' +
+      '<div class="platform-strategy-hint">' + esc(hint || '') + '</div></div>' +
+      '<div class="platform-strategy-actions">' + jump + '</div></div>');
+  };
+  if(norm === 'legacy_279'){
+    row('v2.7.9 经典出站身份', '已启用 · 5.11.3 / CLI 2.168.2', 'on',
+        'CN 桌面与 CLI 使用经典身份；不使用 extra_vars 与 Turing 设备令牌', 'btnCnPlatformLegacy279');
+    row('会话上报与心跳', '已禁用（v2.7.9 经典模式）', 'off',
+        '经典身份不发送 /sessions/report 与 /sessions/heartbeat', 'setSessionHeartbeatEnabled');
+    row('设备 Token 文件', '不发送 X-Device-Token', 'off',
+        '经典模式免 Turing 设备令牌', 'setDeviceTokenFile');
+    row('Windows 本机自动供给器', '已禁用（经典模式不使用）', 'off',
+        '经典模式不需要 Turing SDK 供给', 'setDeviceTokenFeederEnabled');
+  } else if(norm === 'linux'){
+    row('Linux 5.11.8 出站身份', '已启用 · X-Client-Platform=linux', 'on',
+        'WorkBuddy 5.11.8 / CLI 2.176.0 / SDK 6.25.0；不使用 Turing 设备令牌', 'btnCnPlatformLinux');
+    row('会话上报与心跳', '已禁用（Linux 5.11.8 无此协议）', 'off',
+        '官方 Linux 5.11.8 没有 /sessions/report 与 /sessions/heartbeat；CN Linux 账号自动跳过', 'setSessionHeartbeatEnabled');
+    row('设备 Token 文件', '不发送 X-Device-Token，改发 X-Device-Token-Error', 'off',
+        'Linux 5.11.8 Turing SDK 不支持；设备 Token 配置在 Linux 模式下不生效', 'setDeviceTokenFile');
+    row('Windows 本机自动供给器', '已禁用（Linux 模式不使用）', 'off',
+        'Linux 5.11.8 使用 X-Device-Token-Error，不需要 Turing SDK 供给', 'setDeviceTokenFeederEnabled');
+  } else {
+    const hbOn = hb.enabled === true;
+    const hbInterval = Number(hb.interval_seconds) || 30;
+    row('桌面端会话上报与心跳', hbOn ? ('已启用 · 间隔 ' + hbInterval + 's') : '已关闭', hbOn ? 'on' : 'off',
+        'Windows 5.13.2 SessionPresenceService：/v2/plugin/auth/sessions/report + /heartbeat', 'setSessionHeartbeatEnabled');
+    const dtLoaded = dt.loaded === true;
+    const dtSource = dt.source || dt.mode || 'none';
+    const dtLen = Number(dt.length) || 0;
+    row('设备 Token 文件', dtLoaded ? ('已加载 · ' + dtSource + ' · ' + dtLen + ' 字符') : (dt.configured_file ? '未加载' : '未配置'),
+        dtLoaded ? 'on' : 'warn', 'Windows 5.13.2 通过 Turing SDK 生成 X-Device-Token', 'setDeviceTokenFile');
+    const feOn = feeder.enabled === true;
+    const feInterval = Number(feeder.interval_seconds) || 240;
+    row('Windows 本机自动供给器', feOn ? ('已启用 · 间隔 ' + feInterval + 's') : '已关闭', feOn ? 'on' : 'off',
+        'Windows 本机官方 turing-sdk 自动供给；Linux 模式下不使用', 'setDeviceTokenFeederEnabled');
+  }
+  box.innerHTML = '<div class="platform-strategy-hint" style="margin-top:2px">当前平台独有配置清单（' +
+    (norm === 'linux' ? 'Linux策略' : (norm === 'legacy_279' ? 'v2.7.9 经典策略' : 'Windows策略')) + '）</div>' + rows.join('');
+}
+
+function refreshPlatformExclusiveList(){
+  const d = window.__wbSettingsData || {};
+  const p = (d.upstream && d.upstream.client_platform) || '';
+  renderCnPlatformExclusiveList(p, d);
+}
+
+function applyCnClientPlatform(platform, data){
   const norm = _normCnClientPlatform(platform);
   const defBtn = document.getElementById('btnCnPlatformDefault');
   const legBtn = document.getElementById('btnCnPlatformLegacy279');
@@ -35464,6 +35627,21 @@ function applyCnClientPlatform(platform){
       state.style.color = 'var(--dim)';
     }
   }
+  const badge = document.getElementById('cnPlatformStrategyBadge');
+  if(badge){
+    badge.textContent = norm === 'linux' ? 'Linux策略' : (norm === 'legacy_279' ? 'v2.7.9策略' : 'Windows策略');
+    badge.className = 'platform-badge ' + (norm === 'linux' ? 'linux' : 'win');
+  }
+  const note = document.getElementById('cnPlatformStrategyNote');
+  if(note){
+    note.textContent = norm === 'linux'
+      ? 'Linux 平台策略已启用：5.11.8 身份 / 无会话心跳 / 无 X-Device-Token；Windows 策略已禁用。'
+      : norm === 'legacy_279'
+        ? 'v2.7.9 经典模式已启用：桌面 5.11.3 / CLI 2.168.2，免 extra_vars 与 X-Device-Token（重登后完全生效）。'
+        : 'Windows 平台策略已启用：5.13.2 身份 / X-Device-Token / 会话心跳默认启用；Linux 策略已禁用。';
+    note.style.color = norm === 'linux' ? 'var(--warn)' : 'var(--dim)';
+  }
+  renderCnPlatformExclusiveList(norm, data);
 }
 
 async function setCnClientPlatform(platform, btn){
@@ -35478,7 +35656,13 @@ async function setCnClientPlatform(platform, btn){
     const res = await postJSON('/settings/save', { upstream: { client_platform: next } });
     const stored = (res && res.upstream && typeof res.upstream.client_platform === 'string')
       ? res.upstream.client_platform : next;
-    applyCnClientPlatform(stored);
+    const merged = Object.assign({}, window.__wbSettingsData || {}, {
+      upstream: (res && res.upstream) || (window.__wbSettingsData || {}).upstream,
+      cn_platform_strategy: (res && res.cn_platform_strategy) || (window.__wbSettingsData || {}).cn_platform_strategy,
+      device_token_status: (res && res.device_token_status) || (window.__wbSettingsData || {}).device_token_status,
+    });
+    window.__wbSettingsData = merged;
+    applyCnClientPlatform(stored, merged);
     if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
     toast(stored === 'linux'
       ? '已切换 CN 出站平台：Linux 5.11.8（实验性，免 X-Device-Token）'
@@ -35592,7 +35776,7 @@ function applyDesktopChatCompat(enabled){
 function applySessionHeartbeat(cfg){
   cfg = (cfg && typeof cfg === 'object') ? cfg : {};
   const enabled = cfg.enabled === true;
-  const interval = Math.max(30, Math.min(3600, parseInt(cfg.interval_seconds, 10) || 300));
+  const interval = Math.max(10, Math.min(3600, parseInt(cfg.interval_seconds, 10) || 30));
   const cnOnly = cfg.cn_only !== false;
   const enEl = document.getElementById('setSessionHeartbeatEnabled');
   const intEl = document.getElementById('setSessionHeartbeatInterval');
@@ -35612,8 +35796,8 @@ async function saveSessionHeartbeat(btn){
   const intEl = document.getElementById('setSessionHeartbeatInterval');
   const cnEl = document.getElementById('setSessionHeartbeatCnOnly');
   const interval = parseInt(intEl && intEl.value, 10);
-  if(!Number.isFinite(interval) || interval < 30 || interval > 3600){
-    toast('最小心跳间隔必须是 30~3600 的整数（秒）', 'bad');
+  if(!Number.isFinite(interval) || interval < 10 || interval > 3600){
+    toast('最小心跳间隔必须是 10~3600 的整数（秒）', 'bad');
     return;
   }
   const payload = {
@@ -35626,6 +35810,8 @@ async function saveSessionHeartbeat(btn){
     const res = await postJSON('/settings/save', { session_heartbeat: payload });
     const stored = (res && res.session_heartbeat) ? res.session_heartbeat : payload;
     applySessionHeartbeat(stored);
+    if(window.__wbSettingsData) window.__wbSettingsData.session_heartbeat = stored;
+    refreshPlatformExclusiveList();
     toast(stored.enabled ? '已保存并启用桌面端会话心跳' : '已保存并关闭桌面端会话心跳', 'ok');
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');

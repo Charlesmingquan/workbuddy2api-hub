@@ -6068,11 +6068,11 @@ def set_token_keepalive(accounts_dir, value):
 #: Official desktop SessionPresenceService settings (/v2/plugin/auth/sessions/report
 #: and /heartbeat). Default disabled so existing installs make zero extra calls.
 SESSION_HEARTBEAT_KEY = "session_heartbeat"
-SESSION_HEARTBEAT_MIN_INTERVAL = 30
+SESSION_HEARTBEAT_MIN_INTERVAL = 10
 SESSION_HEARTBEAT_MAX_INTERVAL = 3600
 SESSION_HEARTBEAT_DEFAULTS = {
     "enabled": False,
-    "interval_seconds": 300,
+    "interval_seconds": 30,
     "cn_only": True,
 }
 SESSION_HEARTBEAT_FIELDS = frozenset(SESSION_HEARTBEAT_DEFAULTS)
@@ -6094,6 +6094,13 @@ def session_heartbeat_config(accounts_dir):
     if not isinstance(raw, dict):
         raw = {}
     out = dict(SESSION_HEARTBEAT_DEFAULTS)
+    # Platform strategy default: Windows 5.13.x always runs SessionPresenceService;
+    # Linux 5.11.8 has no session heartbeat. An explicit saved value still wins.
+    try:
+        import wb_identity
+        out["enabled"] = wb_identity.cn_client_platform(accounts_dir) != "linux"
+    except Exception:
+        out["enabled"] = False
     if isinstance(raw.get("enabled"), bool):
         out["enabled"] = raw["enabled"]
     if isinstance(raw.get("cn_only"), bool):

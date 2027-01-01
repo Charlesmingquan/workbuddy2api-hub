@@ -206,6 +206,7 @@ def panel_options(app):
         "keep_backups": wb_settings.keep_backups(app.ACCOUNTS_DIR),
         "keep_backups_max": wb_settings.MAX_KEEP_BACKUPS,
         "upstream": app._panel_upstream_config(app.ACCOUNTS_DIR),
+        "cn_platform_strategy": wb_identity.cn_platform_strategy(app.ACCOUNTS_DIR),
         "outbound_tls": wb_upstream_pool.tls_status(),
         "device_token_status": app._panel_device_token_status(app.ACCOUNTS_DIR),
         "desktop_chat_compat": wb_settings.desktop_chat_compat(app.ACCOUNTS_DIR),
@@ -1272,6 +1273,7 @@ def _upstreams_and_media(app, handler, payload, reply):
         except ValueError as exc:
             return handler._error(400, str(exc), "invalid_request_error")
         reply["upstream"] = app._panel_upstream_config(app.ACCOUNTS_DIR)
+        reply["cn_platform_strategy"] = wb_identity.cn_platform_strategy(app.ACCOUNTS_DIR)
         reply["device_token_status"] = app._panel_device_token_status(app.ACCOUNTS_DIR)
     if "device_token_feeder" in payload:
         try:

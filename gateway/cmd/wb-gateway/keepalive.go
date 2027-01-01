@@ -36,10 +36,11 @@ const (
 )
 
 type keepaliveConfig struct {
-	Enabled    bool
-	LeadSec    int64
-	IdleSec    int64
-	SpacingSec int64
+	Enabled        bool
+	LeadSec        int64
+	IdleSec        int64
+	SpacingSec     int64
+	ClientPlatform string
 }
 
 func defaultKeepaliveConfig() keepaliveConfig {
@@ -92,6 +93,28 @@ func parseKeepaliveSettings(data []byte) keepaliveConfig {
 	cfg.LeadSec = keepaliveNumericSeconds(obj["lead_hours"], cfg.LeadSec, keepaliveMinLeadSec, keepaliveMaxLeadSec, 3600)
 	cfg.IdleSec = keepaliveNumericSeconds(obj["idle_hours"], cfg.IdleSec, keepaliveMinIdleSec, keepaliveMaxIdleSec, 3600)
 	cfg.SpacingSec = keepaliveNumericSeconds(obj["spacing_seconds"], cfg.SpacingSec, keepaliveMinSpaceSec, keepaliveMaxSpaceSec, 1)
+	if upRaw, ok := root["upstream"]; ok && len(upRaw) > 0 && string(upRaw) != "null" {
+		var up map[string]json.RawMessage
+		if json.Unmarshal(upRaw, &up) == nil && up != nil {
+			if cpRaw, ok := up["client_platform"]; ok {
+				var cp string
+				if json.Unmarshal(cpRaw, &cp) == nil {
+					cfg.ClientPlatform = normalizeClientPlatform(cp)
+				}
+			}
+		}
+	}
+	return cfg
+}
+
+func keepaliveConfigForAccount(cfg keepaliveConfig, realm, product string) keepaliveConfig {
+	// CN desktop accounts (Windows 5.13.x and Linux 5.11.8) share the official
+	// 24h refresh cadence; other profiles keep the existing expiry-lead policy.
+	product = strings.ToLower(strings.TrimSpace(product))
+	if realm == "cn" && (product == "" || product == "workbuddy") {
+		cfg.LeadSec = 24 * 3600
+		cfg.IdleSec = 24 * 3600
+	}
 	return cfg
 }
 
@@ -277,6 +300,8 @@ func (s *keepaliveState) step(ctx context.Context, w *diskWatcher, now time.Time
 	type candidate struct {
 		uid     string
 		nextDue int64
+		leadSec int64
+		idleSec int64
 	}
 	var dueList []candidate
 	var minNext int64
@@ -290,9 +315,10 @@ func (s *keepaliveState) step(ctx context.Context, w *diskWatcher, now time.Time
 			continue
 		}
 		anchor := keepaliveTokenIAT(c.AccessToken)
-		due, nextAt := keepaliveDue(uid, exp, anchor, nowUnix, cfg)
+		accountCfg := keepaliveConfigForAccount(cfg, c.Realm, c.Product)
+		due, nextAt := keepaliveDue(uid, exp, anchor, nowUnix, accountCfg)
 		if due {
-			dueList = append(dueList, candidate{uid: uid, nextDue: nextAt})
+			dueList = append(dueList, candidate{uid: uid, nextDue: nextAt, leadSec: accountCfg.LeadSec, idleSec: accountCfg.IdleSec})
 		} else if minNext == 0 || nextAt < minNext {
 			minNext = nextAt
 		}
@@ -323,9 +349,11 @@ func (s *keepaliveState) step(ctx context.Context, w *diskWatcher, now time.Time
 	}
 	// Skip accounts still inside backoff; pick the earliest non-backed-off due one.
 	chosen := ""
+	chosenLead, chosenIdle := cfg.LeadSec, cfg.IdleSec
 	for _, cand := range dueList {
 		if s.backoffUntil[cand.uid] <= nowUnix {
 			chosen = cand.uid
+			chosenLead, chosenIdle = cand.leadSec, cand.idleSec
 			break
 		}
 	}
@@ -342,7 +370,7 @@ func (s *keepaliveState) step(ctx context.Context, w *diskWatcher, now time.Time
 	// Detach from shutdown cancellation once an exchange starts so a rotated
 	// token pair is never abandoned half-written; bound by its own timeout.
 	exchangeCtx, cancel := context.WithTimeout(context.Background(), keepaliveExchangeTimeout)
-	err := refreshFn(exchangeCtx, dir, chosen, cfg.LeadSec, cfg.IdleSec)
+	err := refreshFn(exchangeCtx, dir, chosen, chosenLead, chosenIdle)
 	cancel()
 	_ = ctx
 

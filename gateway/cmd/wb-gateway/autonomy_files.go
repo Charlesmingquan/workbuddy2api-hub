@@ -17,6 +17,7 @@ import (
 type diskCredential struct {
 	file                                      fileStamp
 	UID, Realm, AccessToken, Proxy, ProxySlot string
+	Product                                   string
 	Enabled                                   *bool
 	AccountBanned, TokenExpired               bool
 	RefreshRevoked                            bool
@@ -220,9 +221,9 @@ type providerEntry struct {
 	Disabled bool
 	Manual   bool     `json:"manual_disabled"`
 	Relogin  bool     `json:"needs_relogin"`
-	Cool   float64  `json:"cool_until"`
-	Models []string `json:"disabled_models"`
-	Weight int
+	Cool     float64  `json:"cool_until"`
+	Models   []string `json:"disabled_models"`
+	Weight   int
 	// Keepalive refreshes CodeArts credit snapshots in state.json; skip 0-credit
 	// accounts while the snapshot is fresh (< 6h) so stale snapshots don't hide accounts.
 	CreditsRemain *float64 `json:"credits_remain"`

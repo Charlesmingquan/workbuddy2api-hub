@@ -94,6 +94,7 @@ DESKTOP_UA_CN = (
 LINUX_DESKTOP_VERSION_CN = "5.11.8"
 LINUX_DESKTOP_CLI_CN = "2.176.0"
 LINUX_SDK_VERSION = "6.25.0"
+WINDOWS_DEVICE_TOKEN_UNAVAILABLE = "TURING_UNAVAILABLE"
 LINUX_DEVICE_TOKEN_ERROR = "Turing SDK is only supported on desktop macOS and Windows (curre"
 # Classic v2.7.9 CN desktop & CLI outbound profiles (5.11.3 / CLI 2.176.0 / standalone CLI 2.168.2,
 # real host OS, copilot.tencent.com domain, no extra_vars / X-Device-Token / Electron checkin UA).
@@ -285,6 +286,68 @@ def cn_legacy_279_enabled(accounts_dir=None, realm="cn", product="workbuddy"):
         and normalize_product(product) in (PRODUCT_DESKTOP, PRODUCT_CLI)
         and cn_client_platform(accounts_dir) == "legacy_279"
     )
+
+#: Linux 5.11.8 official account-keeping cadence: refresh every ~24h,
+#: and refresh at 5–6 minute cadence once the access token is within 24h of expiry.
+CN_LINUX_KEEPALIVE_LEAD_HOURS = 24
+CN_LINUX_KEEPALIVE_IDLE_HOURS = 24
+CN_LINUX_KEEPALIVE_SPACING_SECONDS = 15
+
+
+def cn_platform_strategy(accounts_dir=None):
+    """Return the active CN desktop account-keeping strategy.
+
+    The two platform strategies are mutually exclusive: selecting Linux 5.11.8
+    disables the Windows strategy (device token + session heartbeat) and uses
+    the Linux 24h proactive refresh policy; selecting Windows uses the existing
+    expiry-based refresh policy and allows the Windows device/heartbeat strategy.
+    """
+    platform = cn_client_platform(accounts_dir)
+    if platform == "linux":
+        return {
+            "mode": "linux",
+            "label": "Linux " + LINUX_DESKTOP_VERSION_CN,
+            "version": LINUX_DESKTOP_VERSION_CN,
+            "token_keepalive": {
+                "lead_hours": CN_LINUX_KEEPALIVE_LEAD_HOURS,
+                "idle_hours": CN_LINUX_KEEPALIVE_IDLE_HOURS,
+                "spacing_seconds": CN_LINUX_KEEPALIVE_SPACING_SECONDS,
+            },
+            "session_heartbeat": False,
+            "device_token": False,
+        }
+    if platform == "legacy_279":
+        return {
+            "mode": "legacy_279",
+            "label": "v2.7.9 经典 " + LEGACY_279_DESKTOP_VERSION_CN,
+            "version": LEGACY_279_DESKTOP_VERSION_CN,
+            "token_keepalive": {
+                "lead_hours": CN_LINUX_KEEPALIVE_LEAD_HOURS,
+                "idle_hours": CN_LINUX_KEEPALIVE_IDLE_HOURS,
+                "spacing_seconds": CN_LINUX_KEEPALIVE_SPACING_SECONDS,
+            },
+            "session_heartbeat": False,
+            "device_token": False,
+        }
+    heartbeat = False
+    if accounts_dir:
+        try:
+            heartbeat = bool(wb_settings.session_heartbeat_config(accounts_dir).get("enabled"))
+        except Exception:
+            heartbeat = False
+    version = desktop_version("cn", accounts_dir=accounts_dir)
+    return {
+        "mode": "windows",
+        "label": "Windows " + version,
+        "version": version,
+        "token_keepalive": {
+            "lead_hours": CN_LINUX_KEEPALIVE_LEAD_HOURS,
+            "idle_hours": CN_LINUX_KEEPALIVE_IDLE_HOURS,
+            "spacing_seconds": CN_LINUX_KEEPALIVE_SPACING_SECONDS,
+        },
+        "session_heartbeat": heartbeat,
+        "device_token": True,
+    }
 
 
 def desktop_version(realm, accounts_dir=None):

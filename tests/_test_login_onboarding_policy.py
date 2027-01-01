@@ -496,6 +496,7 @@ class AuthStatePresenceHeaderGateTest(unittest.TestCase):
         return res, captured
 
     def test_cn_login_omits_desktop_presence_headers_when_heartbeat_off(self):
+        wb_settings.set_session_heartbeat_config(self.dir, {"enabled": False})
         res, captured = self._run_login("st-gate-off", "u-gate-off")
         self.assertEqual(res["status"], "ok")
         state_hdrs = captured[0][1]

@@ -258,10 +258,11 @@ class DesktopChatProfileTests(unittest.TestCase):
                 self.assertEqual({k: before.get(k) for k in stable},
                                  {k: after.get(k) for k in stable})
 
-    def test_missing_device_token_is_not_invented(self):
+    def test_missing_device_token_emits_windows_fallback_error(self):
         os.environ["WB_DESKTOP_CHAT_COMPAT"] = "1"
-        self.assertNotIn("X-Device-Token", self.account().headers())
-        self.assertNotIn("X-Device-Token-Error", self.account().headers())
+        headers = self.account().headers()
+        self.assertNotIn("X-Device-Token", headers)
+        self.assertEqual(headers["X-Device-Token-Error"], "TURING_UNAVAILABLE")
 
     def test_real_device_token_preserves_realm_boundary(self):
         os.environ["WB_DESKTOP_CHAT_COMPAT"] = "1"

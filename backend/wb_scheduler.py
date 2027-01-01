@@ -18,6 +18,7 @@ import wb_quota_scan
 import wb_settings
 import wb_time
 import wb_usage_io
+import wb_identity
 from wb_tasks import do_cat_travel
 
 #: 网页活跃时段到期后还能补多久（分钟）。两个时段相隔 12 小时，所以 12 小时既覆盖
@@ -110,6 +111,44 @@ def keepalive_due(expires_at, now=None, lead=None, confirmed_401=False):
     if exp <= 0:
         return True
     return (exp - now) < lead
+
+
+def keepalive_due_for_account(account, now=None, confirmed_401=None):
+    """Per-account keepalive policy.
+
+    CN desktop accounts (both Windows 5.13.x and Linux 5.11.8 follow the
+    same official scheduleRefreshSession cadence) rotate after 24h since issue,
+    or when the access token is within 24h of expiry. Other accounts keep the
+    existing expiry-lead policy.
+    """
+    if confirmed_401 is None:
+        confirmed_401 = bool(getattr(account, "auth_failed_401", False))
+    if now is None:
+        now = time.time()
+    exp = getattr(account, "expires_at", 0) or 0
+    accounts_dir = getattr(account, "accounts_dir", "") or ""
+    if not accounts_dir:
+        path = getattr(account, "path", "") or ""
+        if path:
+            accounts_dir = os.path.dirname(path)
+    is_cn_desktop = (
+        getattr(account, "realm", "") == "cn"
+        and wb_identity.normalize_product(getattr(account, "product", "")) == wb_identity.PRODUCT_DESKTOP
+    )
+    if is_cn_desktop:
+        if confirmed_401:
+            return True
+        try:
+            exp = float(exp or 0)
+        except (TypeError, ValueError):
+            exp = 0.0
+        if exp <= 0:
+            return True
+        if exp - now < wb_identity.CN_LINUX_KEEPALIVE_LEAD_HOURS * 3600:
+            return True
+        iat = wb_accounts.jwt_iat(getattr(account, "access_token", "") or "")
+        return bool(iat > 0 and now - iat >= wb_identity.CN_LINUX_KEEPALIVE_IDLE_HOURS * 3600)
+    return keepalive_due(exp, now=now, confirmed_401=confirmed_401)
 
 
 class _SchedulerStopped(Exception):
@@ -338,7 +377,7 @@ class Scheduler:
         if not cfg.get("enabled"):
             return 0
         cn_only = bool(cfg.get("cn_only", True))
-        interval = int(cfg.get("interval_seconds") or 300)
+        interval = int(cfg.get("interval_seconds") or 30)
         due = []
         accounts = self.pool.all()
         active_uid = wb_accounts.active_client_uid() if hasattr(wb_accounts, "active_client_uid") else ""
@@ -362,6 +401,9 @@ class Scheduler:
                 except Exception:
                     pass
             if cn_only and acct.realm != "cn":
+                continue
+            if wb_identity.cn_linux_client_enabled(
+                    self.pool.dir, acct.realm, getattr(acct, "product", "")):
                 continue
             if float(getattr(acct, "next_heartbeat_at", 0.0) or 0.0) <= now:
                 due.append(acct)
@@ -729,7 +771,7 @@ class Scheduler:
                     renew = wb_accounts.prepare_refresh(acc)
                     exp = acc.expires_at or 0
                     confirmed_401 = bool(getattr(acc, "auth_failed_401", False))
-                    if keepalive_due(exp, confirmed_401=confirmed_401):
+                    if keepalive_due_for_account(acc, confirmed_401=confirmed_401):
                         if confirmed_401:
                             detail = "已确认 401"
                         elif exp:

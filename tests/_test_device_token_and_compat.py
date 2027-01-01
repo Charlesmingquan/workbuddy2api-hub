@@ -1162,7 +1162,7 @@ class DeviceTokenV291Tests(unittest.TestCase):
         # 2. Settings validation & defaults (default off)
         self.assertEqual(
             wb_settings.session_heartbeat_config(self.directory),
-            {"enabled": False, "interval_seconds": 300, "cn_only": True},
+            {"enabled": True, "interval_seconds": 30, "cn_only": True},
         )
         with self.assertRaises(ValueError):
             wb_settings.set_session_heartbeat_config(self.directory, {"interval_seconds": 5})

@@ -75,6 +75,30 @@ func TestKeepaliveConfigLenientParsing(t *testing.T) {
 	}
 }
 
+func TestKeepalivePlatformPolicy(t *testing.T) {
+	linuxCfg := parseKeepaliveSettings([]byte(`{"upstream":{"client_platform":"linux"},"token_keepalive":{"enabled":true}}`))
+	if linuxCfg.ClientPlatform != "linux" {
+		t.Fatalf("client_platform = %q, want linux", linuxCfg.ClientPlatform)
+	}
+	lin := keepaliveConfigForAccount(linuxCfg, "cn", "workbuddy")
+	if lin.LeadSec != 24*3600 || lin.IdleSec != 24*3600 {
+		t.Fatalf("linux policy = %+v, want 24h lead/idle", lin)
+	}
+	if got := keepaliveConfigForAccount(linuxCfg, "cn", "cli"); got.LeadSec != linuxCfg.LeadSec || got.IdleSec != linuxCfg.IdleSec {
+		t.Fatalf("cli account must keep default policy: %+v", got)
+	}
+	winCfg := parseKeepaliveSettings([]byte(`{"upstream":{"client_platform":""},"token_keepalive":{"enabled":true}}`))
+	if winCfg.ClientPlatform != "" {
+		t.Fatalf("windows client_platform = %q, want empty", winCfg.ClientPlatform)
+	}
+	if got := keepaliveConfigForAccount(winCfg, "cn", "workbuddy"); got.LeadSec != 24*3600 || got.IdleSec != 24*3600 {
+		t.Fatalf("windows CN desktop must use 24h policy: %+v", got)
+	}
+	if got := keepaliveConfigForAccount(winCfg, "cn", "cli"); got.LeadSec != winCfg.LeadSec || got.IdleSec != winCfg.IdleSec {
+		t.Fatalf("cli account must keep default policy: %+v", got)
+	}
+}
+
 func TestDiskRefreshKeepaliveGatesAndSafety(t *testing.T) {
 	now := time.Now().Unix()
 	exp := now + 3*86400 // 3 days remaining: normal 180s refresh skips it

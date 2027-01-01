@@ -18,6 +18,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+
+_LOGIN_PRODUCT_TLS = threading.local()
 import zlib
 from wb_fingerprint import derive_id, generate_request_id, session_id
 import wb_pool_scope
@@ -856,6 +859,12 @@ def _jwt_claims(token):
 def jwt_exp(token):
     try:
         return int(_jwt_claims(token).get("exp") or 0)
+    except Exception:
+        return 0
+
+def jwt_iat(token):
+    try:
+        return int(_jwt_claims(token).get("iat") or 0)
     except Exception:
         return 0
 
@@ -2905,6 +2914,8 @@ class Account(object):
             dev_tok = self._device_token()
             if dev_tok:
                 headers["X-Device-Token"] = dev_tok
+            elif self.realm == "cn" and not self.enterprise_id:
+                headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
         if include_report_headers:
             headers.update(device_report_headers(self.session_device_id()))
         return headers
@@ -4119,6 +4130,9 @@ class Account(object):
                     headers["X-Device-Token"] = device_token
                     headers.pop("X-Machine-ID", None)
                     headers.pop("X-Session-ID", None)
+                elif (wb_identity.normalize_product(self.product) == wb_identity.PRODUCT_DESKTOP
+                      and self.realm == "cn" and not self.enterprise_id):
+                    headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
             return headers
 
         cn_linux = wb_identity.cn_linux_client_enabled(accounts_dir, self.realm, self.product)
@@ -4202,6 +4216,10 @@ class Account(object):
             # hub 没有本机 QIMEI/TuringShield SDK，生成不了真实 token，按官方
             # 的失败态发 error 占位，而不是两者都不发（那是官方不存在的状态）。
             headers["X-Device-Token-Error"] = "sdk_not_initialized"
+        elif (self.product == wb_identity.PRODUCT_DESKTOP
+              and self.realm == "cn" and not self.enterprise_id):
+            # Windows 5.13.2 Turing SDK empty/error fallback (device-token.js).
+            headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
         return headers
 
     def _device_token(self):
@@ -8651,7 +8669,13 @@ class AccountPool(object):
             realm=realm, relogin_out=relogin_out,
         )
         try:
-            started = self._start_login(realm, platform, slot_id, proxy_url, auto_slot)
+            login_product = clean_product or "workbuddy"
+            _prev_product = getattr(_LOGIN_PRODUCT_TLS, "product", "workbuddy")
+            _LOGIN_PRODUCT_TLS.product = login_product
+            try:
+                started = self._start_login(realm, platform, slot_id, proxy_url, auto_slot)
+            finally:
+                _LOGIN_PRODUCT_TLS.product = _prev_product
         finally:
             if auto_slot and slot_id:  # explicit picks never reserved anything in _login_slot_reserved
                 with self._lock:
@@ -8714,25 +8738,38 @@ class AccountPool(object):
         try:
             cfg = get_realm_config(realm)
             pool_dir = getattr(self, "dir", "")
+            cn_linux = wb_identity.cn_linux_client_enabled(pool_dir, realm, clean_product or "workbuddy")
+            cn_legacy = wb_identity.cn_legacy_279_enabled(pool_dir, realm, clean_product or "workbuddy")
             url = cfg["chat_upstream"] + DEVICE_AUTH_CODE_PATH
             headers = {
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/plain, */*",
                 "X-Requested-With": "XMLHttpRequest",
-                "User-Agent": cfg["billing_ua"],
+                "User-Agent": (wb_identity.desktop_ua("cn", accounts_dir=pool_dir) if cn_linux
+                                else ("WorkBuddy/" + wb_identity.desktop_version("cn", accounts_dir=pool_dir)
+                                      if cn_legacy else cfg["billing_ua"])),
                 "Origin": cfg["origin"],
                 "Referer": cfg["origin"] + "/",
             }
-            login_device_token = self._login_device_token(realm)
-            if login_device_token:
-                headers["X-Device-Token"] = login_device_token
+            if cn_linux:
+                headers.update(wb_identity.desktop_client_headers("cn", accounts_dir=pool_dir))
+                headers["X-Device-Token-Error"] = wb_identity.LINUX_DEVICE_TOKEN_ERROR
+                login_device_token = ""
+            elif cn_legacy:
+                login_device_token = ""
+            else:
+                login_device_token = self._login_device_token(realm)
+                if login_device_token:
+                    headers["X-Device-Token"] = login_device_token
+                elif realm == "cn":
+                    headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
             try:
                 heartbeat_on = bool(pool_dir and wb_settings.session_heartbeat_config(
                     pool_dir).get("enabled"))
             except Exception:
                 heartbeat_on = False
             login_device_id = ""
-            if realm == "cn" and heartbeat_on:
+            if realm == "cn" and heartbeat_on and not cn_linux and not cn_legacy:
                 login_device_id = str(uuid.uuid4())
                 headers.update(device_report_headers(login_device_id))
             payload = http_json(
@@ -8862,11 +8899,14 @@ class AccountPool(object):
                 return tok
         return ""
 
-    def _start_login(self, realm, platform, slot_id, proxy_url, auto_slot):
+    def _start_login(self, realm, platform, slot_id, proxy_url, auto_slot,
+                     product=None):
         cfg = get_realm_config(realm)
         pool_dir = getattr(self, "dir", "")
-        cn_linux = wb_identity.cn_linux_client_enabled(pool_dir, realm, "workbuddy")
-        cn_legacy = wb_identity.cn_legacy_279_enabled(pool_dir, realm, "workbuddy")
+        product = (product or getattr(_LOGIN_PRODUCT_TLS, "product", "")
+                   or "workbuddy")
+        cn_linux = wb_identity.cn_linux_client_enabled(pool_dir, realm, product)
+        cn_legacy = wb_identity.cn_legacy_279_enabled(pool_dir, realm, product)
         url = "%s%s?platform=%s" % (cfg["chat_upstream"], AUTH_STATE_PATH, urllib.parse.quote(str(platform)))
         if cn_linux:
             login_ua = wb_identity.desktop_ua("cn", accounts_dir=pool_dir)
@@ -8878,6 +8918,7 @@ class AccountPool(object):
             "Content-Type": "application/json",
             "Accept": "application/json, text/plain, */*",
             "X-Requested-With": "XMLHttpRequest",
+            "X-Custom-Channel-Id": "unknown",
             "User-Agent": login_ua,
             "Origin": cfg["origin"],
             "Referer": cfg["origin"] + "/",
@@ -8888,6 +8929,8 @@ class AccountPool(object):
         login_device_token = "" if (cn_linux or cn_legacy) else self._login_device_token(realm)
         if login_device_token:
             headers["X-Device-Token"] = login_device_token
+        elif realm == "cn" and not cn_linux and not cn_legacy:
+            headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
         # X-Device-Id / X-Device-Name bind a desktop presence session that must
         # follow up with sessions/report + heartbeat. Sending them while
         # session_heartbeat is disabled (the default) makes upstream revoke the
@@ -8898,7 +8941,7 @@ class AccountPool(object):
                 pool_dir).get("enabled"))
         except Exception:
             heartbeat_on = False
-        if realm == "cn" and heartbeat_on and not cn_legacy:
+        if realm == "cn" and heartbeat_on and not cn_legacy and not cn_linux:
             login_device_id = str(uuid.uuid4())
             headers.update(device_report_headers(login_device_id))
         payload = http_json(url, data=b"{}", method="POST", headers=headers,
@@ -8938,8 +8981,9 @@ class AccountPool(object):
             realm = info.get("realm") or "intl"
             proxy_url = info.get("proxy") or ""
             pool_dir = getattr(self, "dir", "")
-            cn_linux = wb_identity.cn_linux_client_enabled(pool_dir, realm, "workbuddy")
-            cn_legacy = wb_identity.cn_legacy_279_enabled(pool_dir, realm, "workbuddy")
+            product = info.get("product") or "workbuddy"
+            cn_linux = wb_identity.cn_linux_client_enabled(pool_dir, realm, product)
+            cn_legacy = wb_identity.cn_legacy_279_enabled(pool_dir, realm, product)
             cfg = get_realm_config(realm)
             url = "%s%s?state=%s" % (cfg["chat_upstream"], AUTH_TOKEN_PATH, urllib.parse.quote(state))
             if cn_linux:
@@ -8968,6 +9012,8 @@ class AccountPool(object):
                 )
             if login_device_token:
                 headers["X-Device-Token"] = login_device_token
+            elif realm == "cn" and not cn_linux and not cn_legacy:
+                headers["X-Device-Token-Error"] = wb_identity.WINDOWS_DEVICE_TOKEN_UNAVAILABLE
             try:
                 payload = http_json(url, method="GET", headers=headers, timeout=30, retries=1,
                                     proxy=proxy_url)
